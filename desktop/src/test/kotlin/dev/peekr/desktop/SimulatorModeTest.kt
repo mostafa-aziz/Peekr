@@ -134,9 +134,18 @@ class SimulatorModeTest {
             actions.setPermission("photos", false)
             actions.resetPermissions()
 
-            // Performance: the app is a Mac process, so ps sees it.
+            // Performance: the app is a Mac process, so ps sees it. Revoking a permission above
+            // terminates the app (iOS does that), so launch it again first.
+            actions.restart()
+            waitFor("app running before sampling", 30_000) { bundle in simctl.runningBundleIds(sim.udid) }
             val perf = dev.peekr.desktop.connection.SimulatorPerformance(sim.udid, app.executable)
-            val sample = assertNotNull(perf.sample(), "no performance sample for a running app")
+            var found = perf.sample()
+            repeat(10) { if (found == null) { delay(1_000); found = perf.sample() } }
+            if (found == null) {
+                println("No ps match for ${app.executable}; processes mentioning the Simulator:")
+                println(dev.peekr.desktop.connection.runCommand(listOf("ps", "-Ax", "-o", "pid=,command="), 10).lines().filter { sim.udid in it }.joinToString("\n"))
+            }
+            val sample = assertNotNull(found, "no performance sample for a running app")
             println("Performance: $sample")
             assertTrue(sample.memoryMb!! > 1)
 
