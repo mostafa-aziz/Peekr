@@ -26,21 +26,12 @@ data class SimulatorApp(
 /** Thin wrapper around `xcrun simctl`. Only available on macOS with Xcode installed. */
 class Simctl private constructor(private val xcrun: String) {
 
-    fun run(vararg args: String, timeoutSeconds: Long = 30): String {
-        val process = ProcessBuilder(listOf(xcrun, "simctl") + args).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) process.destroy()
-        return output
-    }
+    fun run(vararg args: String, timeoutSeconds: Long = 30): String =
+        runCommand(listOf(xcrun, "simctl") + args, timeoutSeconds)
 
     /** Runs a simctl command with [input] on stdin (e.g. a push payload). */
-    fun runWithInput(input: String, vararg args: String): String {
-        val process = ProcessBuilder(listOf(xcrun, "simctl") + args).redirectErrorStream(true).start()
-        process.outputStream.use { it.write(input.toByteArray()) }
-        val output = process.inputStream.bufferedReader().readText()
-        if (!process.waitFor(30, TimeUnit.SECONDS)) process.destroy()
-        return output
-    }
+    fun runWithInput(input: String, vararg args: String): String =
+        runCommand(listOf(xcrun, "simctl") + args, timeoutSeconds = 30, input = input.toByteArray())
 
     /** Starts a long-running simctl command (e.g. `spawn … log stream`) whose output the caller streams. */
     fun start(vararg args: String): Process =
@@ -65,10 +56,7 @@ class Simctl private constructor(private val xcrun: String) {
     /** User-installed apps. `simctl listapps` prints an old-style plist, which `plutil` converts to JSON. */
     fun userApps(udid: String): List<SimulatorApp> {
         val plist = run("listapps", udid)
-        val converted = ProcessBuilder("plutil", "-convert", "json", "-o", "-", "-").redirectErrorStream(true).start().let { p ->
-            p.outputStream.use { it.write(plist.toByteArray()) }
-            p.inputStream.bufferedReader().readText().also { p.waitFor(15, TimeUnit.SECONDS) }
-        }
+        val converted = runCommand(listOf("plutil", "-convert", "json", "-o", "-", "-"), timeoutSeconds = 15, input = plist.toByteArray())
         val apps = runCatching { json.parseToJsonElement(converted).jsonObject }.getOrNull() ?: return emptyList()
         return apps.mapNotNull { (bundleId, info) ->
             val o = info as? JsonObject ?: return@mapNotNull null

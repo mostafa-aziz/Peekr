@@ -36,7 +36,14 @@ class AdbOnlyModeTest {
         val adb = assertNotNull(Adb.locate(), "adb not found")
         val serial = adb.devices().first()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        adb.shell(serial, "am start -W -n $pkg/.MainActivity")
+        adb.shell(serial, "am start -n $pkg/.MainActivity")
+        delay(3_000)
+        // Make sure there's data to inspect, even if another test cleared the app's data:
+        // tap "Insert Room row" and "Write preferences" (button centers at 1080x2400).
+        adb.shell(serial, "input tap 540 729")
+        delay(1_500)
+        adb.shell(serial, "input tap 540 855")
+        delay(1_500)
 
         // ---- features, exactly as used for an app without the SDK ----
         val session = AdbAppSession(adb, serial, pkg, "test device", scope).also { it.start() }

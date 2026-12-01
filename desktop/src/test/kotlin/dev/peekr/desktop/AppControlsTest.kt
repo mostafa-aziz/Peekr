@@ -73,8 +73,8 @@ class AppControlsTest {
         println("Deep link: OK")
 
         // Replay through the SDK: the app sends the request again, Peekr captures it again.
-        adb.shell(serial, "am start -W -n $pkg/.MainActivity")
-        delay(2_000)
+        adb.shell(serial, "am start -n $pkg/.MainActivity")
+        delay(3_000)
         val local = assertNotNull(adb.forward(serial, PeekrProtocol.DEFAULT_PORT))
         val conn = AppConnection("t", serial, PeekrProtocol.DEFAULT_PORT, local, OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build(), scope)
         assertTrue(conn.connectAndAwaitHello(5_000))

@@ -6,12 +6,7 @@ import java.util.concurrent.TimeUnit
 /** Thin wrapper around the `adb` executable. */
 class Adb(val path: String) {
 
-    fun run(vararg args: String): String {
-        val process = ProcessBuilder(listOf(path) + args).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        if (!process.waitFor(15, TimeUnit.SECONDS)) process.destroy()
-        return output
-    }
+    fun run(vararg args: String): String = runCommand(listOf(path) + args, timeoutSeconds = 15)
 
     /** Serials of devices in the `device` state (ignores offline/unauthorized). */
     fun devices(): List<String> = run("devices").lines().mapNotNull { line ->
@@ -46,13 +41,8 @@ class Adb(val path: String) {
     }
 
     /** Runs [command] on the device with [input] as its stdin; returns its output. */
-    fun execIn(serial: String, command: String, input: ByteArray): String {
-        val process = ProcessBuilder(path, "-s", serial, "exec-in", command).redirectErrorStream(true).start()
-        process.outputStream.use { it.write(input) }
-        val output = process.inputStream.bufferedReader().readText()
-        if (!process.waitFor(30, TimeUnit.SECONDS)) process.destroy()
-        return output
-    }
+    fun execIn(serial: String, command: String, input: ByteArray): String =
+        runCommand(listOf(path, "-s", serial, "exec-in", command), timeoutSeconds = 30, input = input)
 
     /** Starts a long-running adb command (e.g. logcat) whose output the caller streams. */
     fun start(vararg args: String): Process =
