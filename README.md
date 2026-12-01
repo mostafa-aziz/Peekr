@@ -1,10 +1,10 @@
 # Peekr
 
-A desktop debugging companion for Android apps: a lightweight, open-source replacement for Facebook's Flipper.
+A desktop debugging companion for **Android and iOS** apps: a lightweight, open-source replacement for Facebook's Flipper.
 
 Inspect **logs, network calls, databases, preferences and crashes**, **mock API responses** with JSON, and flip **device settings** like dark mode and font size, all from one desktop app.
 
-**No setup needed to start:** open Peekr, run any debug build of your app on an emulator or phone, and it shows up. Add the small SDK later to unlock network inspection and mocks.
+**No setup needed to start:** open Peekr, run any debug build of your app on an Android emulator or phone (or an iOS Simulator on a Mac), and it shows up. On Android, add the small SDK later to unlock network inspection and mocks.
 
 - **Works with any debuggable app.** Logs, crashes, databases, preferences and device toggles work over plain adb, no code changes needed.
 - **16 KB page-size compatible.** The optional Android SDK is pure Kotlin with no native `.so` files. Flipper's native libraries are what break it on 16 KB devices.
@@ -67,7 +67,23 @@ Without the SDK, Peekr inspects any *debuggable* app (anything you run from Andr
 
 Font *family* can't be changed over adb on stock Android, because it's a manufacturer setting. Over wireless adb, turning off Wi-Fi or turning on airplane mode will disconnect Peekr.
 
-## Adding the SDK to your app (optional)
+## iOS Simulator (macOS)
+
+On a Mac with Xcode, Peekr finds every booted iOS Simulator and lists the apps installed on it, tagged **iOS**. Nothing goes into your app: Simulator apps run on your Mac, so Peekr reads them directly.
+
+| Feature | iOS Simulator |
+|---|---|
+| Logs | ✅ the app's unified log (`Logger`, `os_log`, `NSLog`; Swift's `print()` doesn't go there) |
+| Database | ✅ every SQLite file in the app's data folder (Core Data, SwiftData, GRDB), read **and** write |
+| Preferences | ✅ `UserDefaults`, edited live; arrays, dictionaries and dates are shown read-only |
+| Crashes | ✅ the crash reports macOS writes for Simulator apps, with the crashed thread's stack |
+| Network / Mocks | ❌ not yet |
+
+The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location, deep links, screenshots to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
+
+There's a sample app in [`ios-sample/`](ios-sample): run `brew install xcodegen && xcodegen generate` there, then open `PeekrSampleIOS.xcodeproj`.
+
+## Adding the SDK to your Android app (optional)
 
 Add the SDK for network inspection, mocks, database writes and live preference edits. It's on **Maven Central**, which every Android project already uses, so there's no repository or token to set up.
 
