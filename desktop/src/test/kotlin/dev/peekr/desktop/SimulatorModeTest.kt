@@ -1,6 +1,9 @@
 package dev.peekr.desktop
 
 import dev.peekr.desktop.connection.DeviceManager
+import dev.peekr.desktop.flags.FlagOverrides
+import dev.peekr.protocol.FlagDefinition
+import dev.peekr.protocol.FlagType
 import dev.peekr.desktop.connection.Simctl
 import dev.peekr.desktop.connection.SimulatorAppSession
 import dev.peekr.desktop.connection.SimulatorAppActions
@@ -65,6 +68,16 @@ class SimulatorModeTest {
             assertTrue(prefs.first { it.key == "tags" }.readOnly, "arrays should be read-only")
             session.editPref(PrefEdit(bundle, "launchCount", PrefType.INT, "42"))
             assertEquals("42", session.prefs.value.first().entries.first { it.key == "launchCount" }.value)
+
+            // Feature flag override: written to the app's UserDefaults, read by its PeekrFlags helper.
+            val iosFlags = FlagOverrides(session)
+            iosFlags.set(FlagDefinition("new_onboarding", FlagType.BOOLEAN, "false"), "true")
+            assertEquals("true", iosFlags.current()["new_onboarding"])
+            SimulatorAppActions(simctl, sim.udid, bundle, session::dataDir).restart()
+            waitFor("flag override in the app's log", 60_000) { session.logs.value.any { "new_onboarding=true" in it.message } }
+            iosFlags.clear("new_onboarding")
+            assertTrue("new_onboarding" !in iosFlags.current())
+            println("iOS feature flag override: OK")
 
             val controls = SimulatorControls(simctl, sim)
             val before = controls.read()

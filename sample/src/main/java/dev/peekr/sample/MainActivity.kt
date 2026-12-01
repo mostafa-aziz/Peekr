@@ -10,6 +10,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.peekr.PeekrFlags
 import dev.peekr.PeekrInterceptor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,12 +86,28 @@ class MainActivity : Activity() {
         root.button("Crash the app") {
             throw RuntimeException("Peekr sample crash #${System.currentTimeMillis() % 1000}")
         }
+        // Last on purpose: Peekr's tests tap the buttons above by position.
+        root.button("Read feature flags") { status.text = readFlags() }
 
         // Keep content clear of the system bars (edge-to-edge is enforced on API 35+).
+        readFlags() // so Peekr discovers the flags as soon as the app starts
+
         setContentView(FrameLayout(this).apply {
             fitsSystemWindows = true
             addView(root)
         })
+    }
+
+    /**
+     * How an app wires flags to Peekr: wrap the normal lookup (here plain defaults; in a real app
+     * e.g. Firebase Remote Config). Peekr's overrides win in debug builds; release builds use peekr-noop.
+     */
+    private fun readFlags(): String {
+        val newCheckout = PeekrFlags.boolean("new_checkout", default = false, description = "Redesigned checkout flow")
+        val welcomeTitle = PeekrFlags.string("welcome_title", default = "Welcome", description = "Home screen title")
+        val maxItems = PeekrFlags.number("max_items", default = 20.0, description = "Items per page")
+        return "Flags: new_checkout=$newCheckout, welcome_title=$welcomeTitle, max_items=${maxItems.toInt()}"
+            .also { Log.i(TAG, it) }
     }
 
     private fun http(request: Request) {

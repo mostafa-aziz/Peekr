@@ -177,3 +177,33 @@ data class CrashReport(
 
 @Serializable
 data class CrashList(val crashes: List<CrashReport>)
+
+// ---- feature flags ----
+
+@Serializable
+enum class FlagType { BOOLEAN, STRING, NUMBER }
+
+/** A flag Peekr knows about: imported from a file, or reported by the app (Android SDK). */
+@Serializable
+data class FlagDefinition(
+    val key: String,
+    val type: FlagType,
+    /** The value the app uses when nothing is overridden, as a string; null when unknown. */
+    val defaultValue: String? = null,
+    val description: String = "",
+    val group: String = "",
+)
+
+@Serializable
+data class FlagDefinitionList(val flags: List<FlagDefinition>)
+
+/**
+ * Where overrides live, so they work with the SDK, without it (adb-only) and on iOS alike.
+ * Values are always stored as strings ("true", "42.5", "text").
+ */
+object FeatureFlags {
+    /** Android: a SharedPreferences file, one key per flag. */
+    const val ANDROID_PREFS_FILE = "peekr_flags"
+    /** iOS: keys in the app's standard UserDefaults. */
+    const val IOS_KEY_PREFIX = "peekr.flag."
+}

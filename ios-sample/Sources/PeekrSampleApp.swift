@@ -41,6 +41,7 @@ struct ContentView: View {
                     Button("Allow notifications") {
                         Sample.shared.requestNotifications { granted in status = granted ? "Notifications allowed" : "Notifications denied" }
                     }
+                    Button("Read feature flags") { status = Sample.shared.readFlags() }
                     Button("Crash the app", role: .destructive) { Sample.shared.crash() }
                 }
             }
@@ -57,12 +58,23 @@ final class Sample {
 
     func onLaunch() {
         Sample.log.info("Peekr sample launched")
+        _ = readFlags()
         writePreferences()
         _ = insertNote()
         // Used by Peekr's CI test to produce a crash report: `simctl launch … -crash`.
         if ProcessInfo.processInfo.arguments.contains("-crash") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.crash() }
         }
+    }
+
+    /// Wrap the normal flag lookup (e.g. Firebase Remote Config); Peekr's overrides win in debug builds.
+    func readFlags() -> String {
+        let onboarding = PeekrFlags.bool("new_onboarding", default: false)
+        let title = PeekrFlags.string("welcome_title", default: "Welcome")
+        let maxItems = PeekrFlags.number("max_items", default: 20)
+        let line = "Flags: new_onboarding=\(onboarding), welcome_title=\(title), max_items=\(Int(maxItems))"
+        Sample.log.info("\(line, privacy: .public)")
+        return line
     }
 
     func writeLogs() {
@@ -110,5 +122,23 @@ final class Sample {
     func crash() {
         Sample.log.fault("About to crash on purpose")
         fatalError("Peekr sample crash")
+    }
+}
+
+/// Peekr feature-flag overrides (copied from Peekr's README). Debug builds read the value Peekr sets;
+/// release builds always use the app's own value.
+enum PeekrFlags {
+    static func bool(_ key: String, default value: Bool) -> Bool {
+        override(key).map { $0 == "true" } ?? value
+    }
+    static func string(_ key: String, default value: String) -> String { override(key) ?? value }
+    static func number(_ key: String, default value: Double) -> Double { override(key).flatMap(Double.init) ?? value }
+
+    private static func override(_ key: String) -> String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "peekr.flag.\(key)")
+        #else
+        return nil
+        #endif
     }
 }

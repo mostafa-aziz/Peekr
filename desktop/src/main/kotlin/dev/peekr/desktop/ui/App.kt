@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DataObject
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SwapVert
@@ -61,6 +62,7 @@ import dev.peekr.desktop.ui.screens.AppControlsScreen
 import dev.peekr.desktop.ui.screens.CrashesScreen
 import dev.peekr.desktop.ui.screens.DatabaseScreen
 import dev.peekr.desktop.ui.screens.DeviceScreen
+import dev.peekr.desktop.ui.screens.FlagsScreen
 import dev.peekr.desktop.ui.screens.LogsScreen
 import dev.peekr.desktop.ui.screens.MocksScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen
@@ -83,6 +85,7 @@ enum class Screen(
     Database("Database", Icons.Outlined.Storage),
     Preferences("Preferences", Icons.Outlined.Tune),
     Crashes("Crashes", Icons.Outlined.BugReport),
+    FeatureFlags("Feature flags", Icons.Outlined.Flag),
     AppControls("App controls", Icons.Outlined.Apps),
 
     // Device-wide, driven over adb rather than the SDK.
@@ -159,6 +162,7 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
                             Screen.Database -> DatabaseScreen(selected)
                             Screen.Preferences -> PreferencesScreen(selected)
                             Screen.Crashes -> CrashesScreen(selected)
+                            Screen.FeatureFlags -> FlagsScreen(selected)
                             Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
                             Screen.DeviceToggles -> Unit // handled above
                         }

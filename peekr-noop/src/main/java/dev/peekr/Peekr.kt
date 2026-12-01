@@ -27,3 +27,25 @@ object Peekr {
 class PeekrInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response = chain.proceed(chain.request())
 }
+
+/** Release stand-in: always returns the app's own value. */
+object PeekrFlags {
+    @JvmStatic
+    @JvmOverloads
+    @Suppress("UNUSED_PARAMETER")
+    fun boolean(key: String, default: Boolean, description: String = ""): Boolean = default
+
+    @JvmStatic
+    @JvmOverloads
+    @Suppress("UNUSED_PARAMETER")
+    fun string(key: String, default: String, description: String = ""): String = default
+
+    @JvmStatic
+    @JvmOverloads
+    @Suppress("UNUSED_PARAMETER")
+    fun number(key: String, default: Double, description: String = ""): Double = default
+
+    @JvmStatic
+    @Suppress("UNUSED_PARAMETER")
+    fun isOverridden(key: String): Boolean = false
+}

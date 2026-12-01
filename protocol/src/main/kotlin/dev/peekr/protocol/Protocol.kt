@@ -56,6 +56,7 @@ object Plugins {
     const val PREFERENCES = "preferences"
     const val CRASHES = "crashes"
     const val MOCKS = "mocks"
+    const val FLAGS = "flags"
 }
 
 object Methods {
@@ -88,4 +89,7 @@ object Methods {
     const val MOCKS_LIST = "list"
     const val MOCKS_SAVE = "save"
     const val MOCKS_DELETE = "delete"
+
+    // flags: the flags the app has read so far (FlagDefinitionList)
+    const val FLAGS_LIST = "list"
 }

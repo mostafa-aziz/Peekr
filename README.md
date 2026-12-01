@@ -54,6 +54,7 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 | **Database** | Browses every SQLite/Room database, with a table viewer and a SQL console for reads and writes. | ✅ read-only |
 | **Preferences** | Shows a live view of all SharedPreferences files, where you can edit, add and delete keys. | ✅ edits restart the app |
 | **Crashes** | Records Java/Kotlin crashes, passing them on to existing handlers like Crashlytics. On API 30+ it also records ANRs and native crashes. | ✅ |
+| **Feature flags** | Import flags (JSON or Firebase Remote Config) and override them for testing. [More below](#feature-flags). | ✅ |
 | **App controls** | Restart, stop or clear the app's data, and grant or revoke its runtime permissions. | ✅ |
 
 Without the SDK, Peekr inspects any *debuggable* app (anything you run from Android Studio) over adb. It's listed in the sidebar with an **adb** tag. Release builds from the Play Store aren't debuggable, so Peekr can't see them.
@@ -85,6 +86,53 @@ On a Mac with Xcode, Peekr finds every booted iOS Simulator and lists the apps i
 The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location, deep links, screenshots and screen recordings to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
 
 There's a sample app in [`ios-sample/`](ios-sample): run `brew install xcodegen && xcodegen generate` there, then open `PeekrSampleIOS.xcodeproj`.
+
+## Feature flags
+
+The **Feature flags** screen lists your app's flags and lets you override any of them for testing: switch booleans on or off, or set a text or number value. Every overridden flag is badged, and **Reset all** puts everything back. Overrides stay on the device until you remove them.
+
+**Getting your flags in:** use **Import JSON / Firebase…**. Imported flags are remembered per app.
+- **A Firebase Remote Config template**, exported with `firebase remoteconfig:get -o template.json` (parameter groups, descriptions and value types are kept).
+- **Peekr's JSON format**, see [`examples/flags.json`](examples/flags.json):
+  ```json
+  { "flags": [ { "key": "new_checkout", "type": "boolean", "default": false, "description": "Redesigned checkout", "group": "Checkout" } ] }
+  ```
+- **A plain map of defaults**: `{ "new_checkout": false, "max_items": 20, "welcome_title": "Hi" }`.
+
+On Android with the SDK, flags also appear **automatically** the first time your code reads them.
+
+**Making the app honour overrides:** wrap your normal lookup (Firebase, LaunchDarkly, your own…) so Peekr's override wins in debug builds.
+
+Android (with the SDK). Overrides apply **live**, without a restart, and release builds always return your value:
+```kotlin
+val enabled = PeekrFlags.boolean("new_checkout", default = remoteConfig.getBoolean("new_checkout"))
+val title = PeekrFlags.string("welcome_title", default = remoteConfig.getString("welcome_title"))
+val maxItems = PeekrFlags.number("max_items", default = remoteConfig.getDouble("max_items"))
+```
+
+iOS (no library; add this to your app):
+```swift
+enum PeekrFlags {
+    static func bool(_ key: String, default value: Bool) -> Bool { override(key).map { $0 == "true" } ?? value }
+    static func string(_ key: String, default value: String) -> String { override(key) ?? value }
+    static func number(_ key: String, default value: Double) -> Double { override(key).flatMap(Double.init) ?? value }
+
+    private static func override(_ key: String) -> String? {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "peekr.flag.\(key)")
+        #else
+        return nil
+        #endif
+    }
+}
+// let enabled = PeekrFlags.bool("new_checkout", default: remoteConfig["new_checkout"].boolValue)
+```
+
+<details>
+<summary>Where overrides are stored</summary>
+
+Overrides are stored as strings in the app's own preferences: the `peekr_flags` SharedPreferences file on Android, and `peekr.flag.<key>` keys in `UserDefaults` on iOS. That's why they also work without the Android SDK, if your app reads that file; Peekr restarts the app so it picks up the change.
+</details>
 
 ## Adding the SDK to your Android app (optional)
 
@@ -177,6 +225,7 @@ PEEKR_E2E=1 ./gradlew :desktop:test --tests '*MocksEndToEndTest*'    # mock serv
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*DeviceControlsTest*'   # flips every toggle, then restores it (USB/emulator only)
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AdbOnlyModeTest*'      # logs, DB, prefs and crashes without the SDK; discovery
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AppControlsTest*'      # restart, permissions, clear data, capture, deep links, replay
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*FeatureFlagsTest*'     # flag discovery; overrides with the SDK (live) and adb-only
 PEEKR_SCREENSHOTS=build/shots ./gradlew :desktop:test --tests '*ScreenshotTest*'   # renders every screen to PNGs
 ```
 

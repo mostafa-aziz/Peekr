@@ -1,0 +1,14 @@
+{
+  "parameters": {
+    "new_checkout": { "defaultValue": { "value": "false" }, "valueType": "BOOLEAN", "description": "Redesigned checkout flow" }
+  },
+  "parameterGroups": {
+    "Home": {
+      "parameters": {
+        "welcome_title": { "defaultValue": { "value": "Welcome" }, "valueType": "STRING", "description": "Home screen title" },
+        "max_items": { "defaultValue": { "value": "20" }, "valueType": "NUMBER", "description": "Items per page" }
+      }
+    }
+  },
+  "version": { "versionNumber": "1" }
+}
