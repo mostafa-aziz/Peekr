@@ -32,6 +32,16 @@ dependencies {
     "windowsAmd64"(compose.desktop.windows_x64)
 }
 
+// Bakes the app version (from -Ppeekr.version / the release tag) into a resource the UI shows.
+val generateVersionResource by tasks.registering {
+    val version = project.version.toString()
+    val outDir = layout.buildDirectory.dir("generated/version")
+    inputs.property("version", version)
+    outputs.dir(outDir)
+    doLast { outDir.get().file("peekr-version.txt").asFile.apply { parentFile.mkdirs(); writeText(version) } }
+}
+sourceSets.main { resources.srcDir(generateVersionResource) }
+
 // The generated Conveyor config points at the app jar and its runtime jars (e.g. :protocol's),
 // so build them first: on a clean CI runner they don't exist yet.
 tasks.named("writeConveyorConfig") {

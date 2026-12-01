@@ -56,6 +56,9 @@ import dev.peekr.desktop.ui.screens.MocksScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen
 import dev.peekr.desktop.ui.screens.PreferencesScreen
 
+/** The released version, baked in at build time (see generateVersionResource in desktop/build.gradle.kts). */
+val APP_VERSION: String = Screen::class.java.getResource("/peekr-version.txt")?.readText()?.trim() ?: "dev"
+
 enum class Screen(val label: String, val icon: ImageVector, val deviceLevel: Boolean = false) {
     Logs("Logs", Icons.Outlined.Terminal),
     Network("Network", Icons.Outlined.SwapVert),
@@ -152,7 +155,12 @@ private fun Sidebar(
         Screen.entries.filter { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
 
         Spacer(Modifier.weight(1f))
-        Text(status, fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+        Text(
+            "Peekr $APP_VERSION · $status",
+            fontSize = 11.sp,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(16.dp),
+        )
     }
 }
 
