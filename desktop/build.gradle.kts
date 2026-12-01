@@ -32,6 +32,12 @@ dependencies {
     "windowsAmd64"(compose.desktop.windows_x64)
 }
 
+// The generated Conveyor config points at the app jar and its runtime jars (e.g. :protocol's),
+// so build them first: on a clean CI runner they don't exist yet.
+tasks.named("writeConveyorConfig") {
+    dependsOn(tasks.named("jar"), configurations.named("runtimeClasspath"))
+}
+
 tasks.test {
     // The end-to-end test needs a device running the sample app; opt in with PEEKR_E2E=1.
     environment("PEEKR_E2E", System.getenv("PEEKR_E2E") ?: "0")
