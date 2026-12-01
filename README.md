@@ -66,7 +66,19 @@ Then call `Peekr.start(this, PeekrConfig(...))` in `Application.onCreate`.
 
 The desktop app finds `adb` through `ANDROID_HOME`/`ANDROID_SDK_ROOT`, the default SDK location or `PATH`. It polls for devices every 2 seconds and connects to any app running the SDK. Several apps and devices can be connected at the same time.
 
-To build an installer (MSI/DMG/DEB): `./gradlew :desktop:packageDistributionForCurrentOS`.
+To build a standalone app (`desktop/build/compose/binaries/main/app/Peekr/`) or an installer (MSI/DMG/DEB), run `./gradlew :desktop:createDistributable` or `:desktop:packageDistributionForCurrentOS`. Packaging needs `jpackage`, which Android Studio's bundled JDK doesn't include. Gradle downloads a Temurin 21 JDK for this the first time.
+
+## Tests that need a device
+
+Both tests are skipped unless you opt in. Both need a device or emulator running the sample app:
+
+```bash
+# Calls every plugin the way the desktop app does and prints what comes back
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*EndToEndTest*'
+
+# Renders the real desktop UI offscreen, clicks through every screen and saves PNGs
+PEEKR_SCREENSHOTS=build/shots ./gradlew :desktop:test --tests '*ScreenshotTest*'
+```
 
 ## How it works
 

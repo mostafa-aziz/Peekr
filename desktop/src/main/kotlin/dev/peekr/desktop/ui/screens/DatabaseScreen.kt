@@ -114,11 +114,13 @@ fun DatabaseScreen(conn: AppConnection) {
                             Text("${db.tables.size} tables · ${formatBytes(db.sizeBytes)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (isSelected) {
-                            db.tables.forEach { table ->
+                            // Your tables first; SQLite/Room bookkeeping tables after, dimmed.
+                            db.tables.sortedBy { isInternalTable(it) }.forEach { table ->
                                 Text(
                                     table,
                                     fontSize = 13.sp,
                                     fontFamily = Mono,
+                                    color = if (isInternalTable(table)) PeekrPalette.muted else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth()
@@ -170,6 +172,10 @@ fun DatabaseScreen(conn: AppConnection) {
         )
     }
 }
+
+private val INTERNAL_TABLES = setOf("android_metadata", "room_master_table")
+
+private fun isInternalTable(name: String) = name in INTERNAL_TABLES || name.startsWith("sqlite_")
 
 @Composable
 private fun ResultGrid(result: QueryResult) {

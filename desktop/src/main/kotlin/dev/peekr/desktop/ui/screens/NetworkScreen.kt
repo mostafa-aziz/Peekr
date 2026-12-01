@@ -157,7 +157,7 @@ private fun CallDetail(call: NetworkCall) {
                                 response?.protocol?.let { "Protocol" to it },
                                 "Started" to formatDateTime(request.timestamp),
                                 response?.let { "Duration" to "${it.durationMs} ms" },
-                                "Request size" to formatBytes(request.bodySize),
+                                "Request size" to if (request.body == null) "—" else formatBytes(request.bodySize),
                                 response?.let { "Response size" to formatBytes(it.bodySize) },
                             ),
                         )
@@ -182,10 +182,10 @@ private fun CallDetail(call: NetworkCall) {
 }
 
 @Composable
-private fun KeyValues(items: List<Pair<String, String>>) {
+private fun KeyValues(items: List<Pair<String, String>>, keyWidth: androidx.compose.ui.unit.Dp = 130.dp) {
     items.forEach { (k, v) ->
         Row(Modifier.padding(vertical = 3.dp)) {
-            Text(k, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(130.dp))
+            Text(k, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(keyWidth).padding(end = 12.dp))
             Text(v, fontSize = 13.sp, fontFamily = Mono, modifier = Modifier.weight(1f))
         }
     }
@@ -195,7 +195,8 @@ private fun KeyValues(items: List<Pair<String, String>>) {
 private fun Headers(headers: List<HttpHeader>) {
     SectionLabel("Headers", Modifier.padding(bottom = 6.dp))
     if (headers.isEmpty()) Text("None", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    KeyValues(headers.map { it.name to it.value })
+    // Wide enough for names like access-control-allow-credentials on one line.
+    KeyValues(headers.map { it.name to it.value }, keyWidth = 250.dp)
 }
 
 @Composable

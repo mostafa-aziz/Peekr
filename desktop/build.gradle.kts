@@ -6,6 +6,13 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val desktopJdk: Action<JavaToolchainSpec> = Action {
+    languageVersion.set(JavaLanguageVersion.of(21))
+    vendor.set(JvmVendorSpec.ADOPTIUM)
+}
+
+kotlin { jvmToolchain(desktopJdk) }
+
 dependencies {
     implementation(project(":protocol"))
     implementation(compose.desktop.currentOs)
@@ -26,6 +33,8 @@ tasks.test {
 compose.desktop {
     application {
         mainClass = "dev.peekr.desktop.MainKt"
+        // Package with the toolchain JDK (it ships jpackage), whatever JAVA_HOME points to.
+        javaHome = javaToolchains.launcherFor(desktopJdk).get().metadata.installationPath.asFile.absolutePath
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Peekr"
