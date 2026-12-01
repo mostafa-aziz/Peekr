@@ -34,3 +34,4 @@ compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-m
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 conveyor = { id = "dev.hydraulic.conveyor", version = "2.0" }
+maven-publish = { id = "com.vanniktech.maven.publish", version = "0.37.0" }

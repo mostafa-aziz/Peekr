@@ -1,6 +1,8 @@
+import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
+
 plugins {
     alias(libs.plugins.android.library)
-    `maven-publish`
+    alias(libs.plugins.maven.publish)
 }
 
 android {
@@ -15,19 +17,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    publishing {
-        singleVariant("release") { withSourcesJar() }
-    }
 }
 
-publishing {
-    publications {
-        create<MavenPublication>("release") {
-            artifactId = "peekr-noop"
-            afterEvaluate { from(components["release"]) }
-            pom { name.set("Peekr no-op"); description.set("Release stand-in for Peekr with the same API that does nothing") }
-        }
+mavenPublishing {
+    coordinates(artifactId = "peekr-noop")
+    configure(AndroidSingleVariantLibrary(variant = "release"))
+    pom {
+        name.set("Peekr no-op")
+        description.set("Release stand-in for the Peekr SDK: same API, does nothing")
     }
 }
 

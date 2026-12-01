@@ -1,8 +1,9 @@
 name: Release
 
-# Push a tag like v0.2.0 to publish the libraries to GitHub Packages and ship a
-# desktop update: installed copies of Peekr pick it up on their next launch.
-# Needs the repo secret CONVEYOR_SIGNING_KEY (see README, "One-time setup: the signing key").
+# Push a tag like v0.3.0 to publish the libraries to Maven Central (and GitHub Packages)
+# and ship a desktop update: installed copies of Peekr pick it up on their next launch.
+# Needs repo secrets: MAVEN_CENTRAL_USERNAME, MAVEN_CENTRAL_PASSWORD, SIGNING_KEY,
+# SIGNING_PASSWORD (libraries) and CONVEYOR_SIGNING_KEY (desktop). See README, "Releasing".
 on:
   push:
     tags: ['v*']
@@ -27,9 +28,17 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Publish dev.peekr:peekr, peekr-noop, peekr-protocol
-        run: ./gradlew publish -Ppeekr.version="${GITHUB_REF_NAME#v}" --stacktrace
+      # io.github.mostafa-aziz:peekr, peekr-noop, peekr-protocol: signed, to Maven Central
+      # (released automatically once Central validates them) and to GitHub Packages as a fallback.
+      - name: Publish libraries
+        run: |
+          ./gradlew publishAndReleaseToMavenCentral publishAllPublicationsToGitHubPackagesRepository \
+            -Ppeekr.version="${GITHUB_REF_NAME#v}" --stacktrace
         env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Packages the desktop app for Windows, macOS (Intel + Apple Silicon) and Linux with Conveyor

@@ -64,44 +64,18 @@ Font *family* can't be changed over adb on stock Android, because it's a manufac
 
 ## Adding Peekr to your app
 
-The SDK is published to **GitHub Packages**. GitHub requires a token to download packages, even from public repos.
+The SDK is on **Maven Central**, which every Android project already uses, so there's no repository or token to set up.
 
-**1. Create a token.** Create a [classic personal access token](https://github.com/settings/tokens/new) with only the `read:packages` scope. Fine-grained tokens don't work with GitHub's Maven registry. Put it in `~/.gradle/gradle.properties`, not in your project:
-
-```properties
-gpr.user=your-github-username
-gpr.key=ghp_your_token_here
-```
-
-**2. Add the repository** in your app's `settings.gradle.kts`:
-
-```kotlin
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven {
-            url = uri("https://maven.pkg.github.com/mostafa-aziz/Peekr")
-            credentials {
-                username = providers.gradleProperty("gpr.user").get()
-                password = providers.gradleProperty("gpr.key").get()
-            }
-            content { includeGroup("dev.peekr") }
-        }
-    }
-}
-```
-
-**3. Add the dependencies.** Use the [latest release](https://github.com/mostafa-aziz/Peekr/releases/latest) version:
+**1. Add the dependencies.** Use the [latest release](https://github.com/mostafa-aziz/Peekr/releases/latest) version:
 
 ```kotlin
 dependencies {
-    debugImplementation("dev.peekr:peekr:0.2.2")
-    releaseImplementation("dev.peekr:peekr-noop:0.2.2")
+    debugImplementation("io.github.mostafa-aziz:peekr:0.3.0")
+    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.3.0")
 }
 ```
 
-**4. Capture network traffic** by adding the interceptor to your `OkHttpClient`:
+**2. Capture network traffic** by adding the interceptor to your `OkHttpClient`:
 
 ```kotlin
 OkHttpClient.Builder()
@@ -111,7 +85,7 @@ OkHttpClient.Builder()
 
 That's it. Peekr starts automatically in debug builds. Run your app, open the desktop app, and it appears within a couple of seconds.
 
-On CI, pass the token as `-Pgpr.user=… -Pgpr.key=…`, or as the environment variables `ORG_GRADLE_PROJECT_gpr.user` and `ORG_GRADLE_PROJECT_gpr.key`.
+The Kotlin package is `dev.peekr` (`dev.peekr.PeekrInterceptor`), whatever the Maven coordinates say. Versions up to 0.2.2 were published only to GitHub Packages as `dev.peekr:peekr`; use the Maven Central coordinates above from 0.3.0 on.
 
 <details>
 <summary>Custom configuration (port, body size limit, redacted headers)</summary>
@@ -191,19 +165,30 @@ git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The [release workflow](.github/workflows/release.yml) then:
-1. publishes `dev.peekr:peekr`, `peekr-noop` and `peekr-protocol` at that version to GitHub Packages;
+1. signs and publishes `io.github.mostafa-aziz:peekr`, `peekr-noop` and `peekr-protocol` at that version to Maven Central, plus GitHub Packages as a fallback. Central versions are permanent, and they appear 10–30 minutes after the run;
 2. packages the desktop app for every platform with [Conveyor](https://www.hydraulic.dev/), on one Linux runner, and publishes it to GitHub Releases and the download page. Installed copies update on their next launch.
 
 Every tag reaches all users on their next launch, so don't tag work-in-progress builds. [CI](.github/workflows/ci.yml) runs the build, lint, unit tests and the 16 KB check on every push and pull request.
 
 <details>
-<summary>One-time setup: the signing key</summary>
+<summary>One-time setup: repository secrets</summary>
 
-Every desktop update must be signed with the same root key. **If it's lost, installed copies can't update and everyone has to reinstall,** so back it up.
+Add these under Settings → Secrets and variables → Actions. **Back up both keys:** losing them is far worse than leaking them.
 
-1. Install [Conveyor](https://downloads.hydraulic.dev/conveyor/download.html) and run `conveyor keys generate` in a terminal. It saves the key in `defaults.conf` as `app.signing-key = "…"`.
-2. Add the value, without the quotes, as the repository secret `CONVEYOR_SIGNING_KEY` (Settings → Secrets and variables → Actions).
-3. Back up `defaults.conf`, e.g. in a password manager, and never commit it.
+**Desktop app (Conveyor):** every desktop update must be signed with the same root key. If it's lost, installed copies can't update and everyone has to reinstall.
+1. Install [Conveyor](https://downloads.hydraulic.dev/conveyor/download.html) and run `conveyor keys generate`. It saves the key in `defaults.conf` as `app.signing-key = "…"`.
+2. Add `CONVEYOR_SIGNING_KEY` with that value, without the quotes.
+
+**Libraries (Maven Central):**
+1. Sign in to [central.sonatype.com](https://central.sonatype.com) with GitHub. This verifies the `io.github.mostafa-aziz` namespace. Then go to Account → Generate User Token and add its two parts as `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`.
+2. Create a GPG key, publish the public part, and export the private part. Replace `KEYID` with the key ID from the second command:
+   ```bash
+   gpg --quick-generate-key "Peekr release signing <you@example.com>" rsa4096 sign never
+   gpg --list-secret-keys --keyid-format long
+   gpg --keyserver keyserver.ubuntu.com --send-keys KEYID
+   gpg --export-secret-keys --armor KEYID > peekr-signing-key.asc
+   ```
+3. Add `SIGNING_KEY` with the whole `.asc` file, including the BEGIN/END lines, and `SIGNING_PASSWORD` with its passphrase. Back the file up, then delete it.
 
 Building with Conveyor locally on Windows needs Developer Mode, because it uses symlinks. Releases build on Linux in CI, so you don't need it there.
 </details>
