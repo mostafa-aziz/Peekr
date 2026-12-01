@@ -146,9 +146,18 @@ class SimulatorAppSession(
 
     // ---- databases ----
 
-    /** The app's sandbox folder on this Mac (Documents, Library, tmp), or null if it can't be found. */
-    fun dataDir(): File? =
-        (app.dataContainer ?: simctl.dataContainer(simulator.udid, app.bundleId))?.let(::File)?.takeIf { it.isDirectory }
+    @Volatile private var dataContainer: String? = app.dataContainer
+
+    /**
+     * The app's sandbox folder on this Mac (Documents, Library, tmp), or null if it can't be found.
+     * Reinstalling an app gives it a new folder, so when the remembered one is gone, ask the Simulator again.
+     */
+    fun dataDir(): File? {
+        dataContainer?.let(::File)?.takeIf { it.isDirectory }?.let { return it }
+        val current = simctl.dataContainer(simulator.udid, app.bundleId) ?: return null
+        dataContainer = current
+        return File(current)
+    }
 
     /** Every SQLite file in the app's data folder, keyed by its path relative to that folder. */
     private fun databaseFiles(): Map<String, File> {

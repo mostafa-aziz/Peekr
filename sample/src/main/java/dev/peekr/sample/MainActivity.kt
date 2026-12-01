@@ -2,8 +2,10 @@ package dev.peekr.sample
 
 import android.app.Activity
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.util.Log
+import android.util.TypedValue
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
@@ -32,7 +34,18 @@ class MainActivity : Activity() {
         .build()
 
     private lateinit var status: TextView
+    private lateinit var container: FrameLayout
+    private val buttons = mutableListOf<Button>()
     private var counter = 0
+
+    // Peekr's Preferences screen edits these; with the SDK the change lands in this process,
+    // so the listener fires and the screen restyles without a restart.
+    private val settings by lazy { getSharedPreferences("settings", Context.MODE_PRIVATE) }
+    private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == "darkMode" || key == "fontScale") applyAppearance()
+    }
+    private var baseStatusSize = 0f
+    private var baseButtonSize = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,13 +102,30 @@ class MainActivity : Activity() {
         // Last on purpose: Peekr's tests tap the buttons above by position.
         root.button("Read feature flags") { status.text = readFlags() }
 
-        // Keep content clear of the system bars (edge-to-edge is enforced on API 35+).
         readFlags() // so Peekr discovers the flags as soon as the app starts
 
-        setContentView(FrameLayout(this).apply {
+        // Keep content clear of the system bars (edge-to-edge is enforced on API 35+).
+        container = FrameLayout(this).apply {
             fitsSystemWindows = true
             addView(root)
-        })
+        }
+        setContentView(container)
+
+        baseStatusSize = status.textSize
+        baseButtonSize = buttons.first().textSize
+        applyAppearance()
+        settings.registerOnSharedPreferenceChangeListener(settingsListener)
+    }
+
+    /** Styles the screen from the darkMode and fontScale prefs (values aren't shown, only applied). */
+    private fun applyAppearance() {
+        val dark = runCatching { settings.getBoolean("darkMode", false) }.getOrDefault(false)
+        val scale = runCatching { settings.getFloat("fontScale", 1f) }.getOrDefault(1f).coerceIn(0.5f, 3f)
+        container.setBackgroundColor(if (dark) 0xFF121212.toInt() else 0xFFFAFAFA.toInt())
+        status.setTextColor(if (dark) 0xFFE0E0E0.toInt() else 0xFF616161.toInt())
+        status.setTextSize(TypedValue.COMPLEX_UNIT_PX, baseStatusSize * scale)
+        buttons.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, baseButtonSize * scale) }
+        Log.i(TAG, "Appearance: dark=$dark, fontScale=$scale")
     }
 
     /**
@@ -126,12 +156,13 @@ class MainActivity : Activity() {
             Button(context).apply {
                 text = label
                 setOnClickListener { onClick() }
-            },
+            }.also(buttons::add),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
         )
     }
 
     override fun onDestroy() {
+        settings.unregisterOnSharedPreferenceChangeListener(settingsListener)
         scope.cancel()
         super.onDestroy()
     }

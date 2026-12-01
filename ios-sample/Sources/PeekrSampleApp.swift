@@ -19,8 +19,26 @@ struct PeekrSampleApp: App {
     }
 }
 
+/// The darkMode and fontScale prefs, as the screen applies them (never displayed).
+struct Appearance: Equatable {
+    var dark: Bool
+    var fontScale: Double
+
+    /// Peekr edits UserDefaults from outside the app, so re-sync with the preferences daemon
+    /// before reading; otherwise this process could keep serving its cached values.
+    static func current() -> Appearance {
+        CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+        let defaults = UserDefaults.standard
+        let scale = defaults.double(forKey: "fontScale")
+        return Appearance(dark: defaults.bool(forKey: "darkMode"), fontScale: scale > 0 ? min(max(scale, 0.5), 3) : 1)
+    }
+}
+
 struct ContentView: View {
     @State private var status = "Open Peekr on your Mac, then tap a button."
+    @State private var appearance = Appearance.current()
+    /// External edits don't notify the app, so check about once a second.
+    private let appearanceCheck = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         NavigationStack {
@@ -46,7 +64,21 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Peekr Sample")
+            .font(.system(size: 17 * appearance.fontScale))
         }
+        .preferredColorScheme(appearance.dark ? .dark : .light)
+        .onAppear { logAppearance() }
+        .onReceive(appearanceCheck) { _ in
+            let latest = Appearance.current()
+            if latest != appearance {
+                appearance = latest
+                logAppearance()
+            }
+        }
+    }
+
+    private func logAppearance() {
+        Sample.log.info("Appearance: dark=\(appearance.dark, privacy: .public), fontScale=\(appearance.fontScale, privacy: .public)")
     }
 }
 

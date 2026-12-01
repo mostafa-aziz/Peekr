@@ -79,6 +79,21 @@ class SimulatorModeTest {
             assertTrue("new_onboarding" !in iosFlags.current())
             println("iOS feature flag override: OK")
 
+            // Live appearance: editing darkMode/fontScale restyles the running app (no restart).
+            delay(3_000) // the flag test above relaunched the app
+            session.refreshPrefs()
+            val dark = session.prefs.value.firstOrNull()?.entries?.firstOrNull { it.key == "darkMode" }?.value == "true"
+            suspend fun editAndExpect(edit: PrefEdit, expected: String): Int {
+                val from = session.logs.value.size
+                session.editPref(edit)
+                waitFor("the app to log '$expected'", 30_000) { session.logs.value.drop(from).any { expected in it.message } }
+                return session.logs.value.drop(from).first { expected in it.message }.pid
+            }
+            val pidAfterDark = editAndExpect(PrefEdit(bundle, "darkMode", PrefType.BOOLEAN, (!dark).toString()), "Appearance: dark=${!dark}")
+            val pidAfterScale = editAndExpect(PrefEdit(bundle, "fontScale", PrefType.FLOAT, "1.3"), "fontScale=1.3")
+            assertEquals(pidAfterDark, pidAfterScale, "the app must not restart between edits")
+            println("iOS live appearance: dark -> ${!dark}, fontScale -> 1.3 in pid $pidAfterScale")
+
             val controls = SimulatorControls(simctl, sim)
             val before = controls.read()
             println("Simulator state: $before")
@@ -130,6 +145,20 @@ class SimulatorModeTest {
             assertTrue(session.prefs.value.firstOrNull()?.entries.orEmpty().none { it.key == "username" }, "prefs should be gone after clear data")
             assertTrue(session.listDatabases().databases.isEmpty(), "databases should be gone after clear data")
             println("App controls (restart, permissions, clear data) and recording: OK")
+
+            // Reinstall: iOS gives the app a new data folder; this session must find it again.
+            val appBundle = java.io.File("../ios-sample/build/Build/Products/Debug-iphonesimulator/PeekrSampleIOS.app")
+            check(appBundle.isDirectory) { "Sample app build not found at ${appBundle.absolutePath}" }
+            val oldDir = session.dataDir()
+            println(simctl.run("uninstall", sim.udid, bundle).trim())
+            println(simctl.run("install", sim.udid, appBundle.absolutePath, timeoutSeconds = 180).trim())
+            println(simctl.run("launch", sim.udid, bundle).trim())
+            waitFor("databases in the new data folder", 60_000) { runBlocking { session.listDatabases().databases.isNotEmpty() } }
+            val newDir = session.dataDir()
+            println("Reinstall: data folder ${oldDir?.name} -> ${newDir?.name}")
+            assertTrue(newDir != null && newDir != oldDir, "the session should follow the app to its new data folder")
+            session.refreshPrefs()
+            assertTrue(session.prefs.value.firstOrNull()?.entries.orEmpty().any { it.key == "username" }, "prefs readable after reinstall")
         } finally {
             session.close()
         }
