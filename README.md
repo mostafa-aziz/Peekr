@@ -2,6 +2,8 @@
 
 A desktop debugging companion for Android apps, built as a lightweight replacement for Facebook's Flipper.
 
+**[⬇ Install Peekr for Windows, macOS or Linux](INSTALL.md)**, a one-line install that keeps itself up to date.
+
 - **Pure Kotlin/JVM SDK.** It has no `.so` files, so it's **16 KB page-size compatible** by construction. Flipper's native libraries (fbjni, folly) are what break it on 16 KB devices.
 - **Debug-only.** Release builds use a no-op artifact with the same API.
 - **Local only.** The SDK binds to `127.0.0.1` on the device, and the desktop app reaches it through `adb forward`. Nothing is exposed on the network.
@@ -103,7 +105,7 @@ Then call `Peekr.start(this, PeekrConfig(...))` in `Application.onCreate`.
 
 ## Installing the desktop app
 
-Download Peekr from **[mostafa-aziz.github.io/Peekr/download.html](https://mostafa-aziz.github.io/Peekr/download.html)**. Installed copies check for updates every time they start and update themselves, so there's nothing to reinstall. Packaging and updates are by [Conveyor](https://www.hydraulic.dev/).
+Step-by-step instructions for Windows and macOS are in **[INSTALL.md](INSTALL.md)**. In short: download Peekr from **[mostafa-aziz.github.io/Peekr/download.html](https://mostafa-aziz.github.io/Peekr/download.html)**. Installed copies check for updates every time they start and update themselves, so there's nothing to reinstall. Packaging and updates are by [Conveyor](https://www.hydraulic.dev/).
 
 The app is self-signed rather than signed with a paid certificate, so the download page gives each platform a one-line install command:
 - **Windows:** the command trusts Peekr's certificate and then installs it. This needs admin rights once. Without admin, use the `.zip`, which doesn't auto-update.
