@@ -77,6 +77,9 @@ class DeviceManager(private val scope: CoroutineScope) {
         publish()
     }
 
+    /** Device-wide settings for [serial], or null when adb isn't available. */
+    fun deviceControls(serial: String): DeviceControls? = adb?.let { DeviceControls(it, serial) }
+
     private fun publish() {
         _connections.value = slots.values.toList()
     }

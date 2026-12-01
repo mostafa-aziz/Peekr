@@ -19,7 +19,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +41,7 @@ import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
 import dev.peekr.desktop.ui.Mono
 import dev.peekr.desktop.ui.PeekrPalette
+import dev.peekr.desktop.ui.PeekrSwitch
 import dev.peekr.desktop.ui.SectionLabel
 import dev.peekr.desktop.ui.SmallButton
 import dev.peekr.desktop.ui.SplitPane
@@ -142,7 +142,7 @@ private fun PrefRow(entry: PrefEntry, onSave: (String) -> Unit, onDelete: () -> 
         Text(entry.type.name.lowercase(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(100.dp))
         Row(Modifier.weight(0.7f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (entry.type == PrefType.BOOLEAN) {
-                Switch(checked = entry.value == "true", onCheckedChange = { onSave(it.toString()) })
+                PeekrSwitch(checked = entry.value == "true", onCheckedChange = { onSave(it.toString()) })
                 Spacer(Modifier.weight(1f))
             } else {
                 CompactTextField(text, { text = it }, modifier = Modifier.weight(1f), mono = true)

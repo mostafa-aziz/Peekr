@@ -22,6 +22,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -113,6 +115,22 @@ fun Pill(text: String, selected: Boolean, color: Color = MaterialTheme.colorSche
     ) {
         Text(text, fontSize = 12.sp, color = if (selected) color else colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
     }
+}
+
+/** Switch with an "off" state that stays readable on the dark theme. */
+@Composable
+fun PeekrSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            uncheckedThumbColor = colors.onSurfaceVariant,
+            uncheckedTrackColor = colors.surfaceVariant,
+            uncheckedBorderColor = colors.onSurfaceVariant.copy(alpha = 0.6f),
+        ),
+    )
 }
 
 /** Shows [text] in a small tooltip when the pointer rests on [content]. */

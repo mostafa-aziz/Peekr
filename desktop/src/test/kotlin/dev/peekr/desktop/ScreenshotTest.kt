@@ -97,6 +97,7 @@ class ScreenshotTest {
             Step.Click(300f, 142f), Step.Shot("7-database-table"), // first (user) table
             sidebar(3), Step.Shot("8-preferences"),
             sidebar(4), Step.Shot("9-crashes"),
+            Step.Click(60f, 473f), Step.Shot("10-device-toggles"), // under the "Device" section label
         )
     }
 }

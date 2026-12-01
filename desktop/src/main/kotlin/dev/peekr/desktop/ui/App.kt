@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Terminal
@@ -48,16 +49,20 @@ import dev.peekr.desktop.connection.AppConnection
 import dev.peekr.desktop.connection.DeviceManager
 import dev.peekr.desktop.ui.screens.CrashesScreen
 import dev.peekr.desktop.ui.screens.DatabaseScreen
+import dev.peekr.desktop.ui.screens.DeviceScreen
 import dev.peekr.desktop.ui.screens.LogsScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen
 import dev.peekr.desktop.ui.screens.PreferencesScreen
 
-enum class Screen(val label: String, val icon: ImageVector) {
+enum class Screen(val label: String, val icon: ImageVector, val deviceLevel: Boolean = false) {
     Logs("Logs", Icons.Outlined.Terminal),
     Network("Network", Icons.Outlined.SwapVert),
     Database("Database", Icons.Outlined.Storage),
     Preferences("Preferences", Icons.Outlined.Tune),
     Crashes("Crashes", Icons.Outlined.BugReport),
+
+    // Device-wide, driven over adb rather than the SDK.
+    DeviceToggles("Device toggles", Icons.Outlined.PhoneAndroid, deviceLevel = true),
 }
 
 @Composable
@@ -98,6 +103,7 @@ fun App(manager: DeviceManager) {
                             Screen.Database -> DatabaseScreen(selected)
                             Screen.Preferences -> PreferencesScreen(selected)
                             Screen.Crashes -> CrashesScreen(selected)
+                            Screen.DeviceToggles -> DeviceScreen(selected, remember(selected.serial) { manager.deviceControls(selected.serial) })
                         }
                     }
                 }
@@ -133,32 +139,38 @@ private fun Sidebar(
         }
 
         SectionLabel("Plugins", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
-        Screen.entries.forEach { item ->
-            val isSelected = item == screen
-            val tint = if (isSelected) colors.primary else colors.onSurfaceVariant
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 1.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (isSelected) PeekrPalette.selection else Color.Transparent)
-                    .clickable { onScreen(item) }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
-                Text(
-                    item.label,
-                    fontSize = 14.sp,
-                    color = if (isSelected) colors.primary else colors.onSurface,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-        }
+        Screen.entries.filterNot { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
+
+        SectionLabel("Device", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
+        Screen.entries.filter { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
 
         Spacer(Modifier.weight(1f))
         Text(status, fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+    }
+}
+
+@Composable
+private fun NavItem(item: Screen, isSelected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (isSelected) colors.primary else colors.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (isSelected) PeekrPalette.selection else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(
+            item.label,
+            fontSize = 14.sp,
+            color = if (isSelected) colors.primary else colors.onSurface,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            modifier = Modifier.padding(start = 12.dp),
+        )
     }
 }
 

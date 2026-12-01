@@ -16,6 +16,18 @@ A desktop debugging companion for Android apps, built as a lightweight replaceme
 | **Preferences** | Shows a live view of all SharedPreferences files. You can edit, add and delete keys. |
 | **Crashes** | Records Java/Kotlin crashes (after chaining to existing handlers like Crashlytics). On API 30+ it also records ANRs and native crashes from `ApplicationExitInfo`. |
 
+### Device toggles
+
+These are device-wide settings changed over adb from the desktop, so they work with or without the SDK:
+
+| Group | Toggles |
+|---|---|
+| Appearance | Dark theme, font size (0.85×–2×), bold text (API 31+), display size (density) |
+| Connectivity | Airplane mode, Wi-Fi, mobile data |
+| Developer | Animation speed (off–5×), show layout bounds, show taps |
+
+The system font *family* can't be changed over adb on stock Android, because that's an OEM setting. Over wireless adb, turning off Wi-Fi or turning on airplane mode will disconnect Peekr.
+
 ## Project layout
 
 ```
@@ -75,6 +87,9 @@ Both tests are skipped unless you opt in. Both need a device or emulator running
 ```bash
 # Calls every plugin the way the desktop app does and prints what comes back
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*EndToEndTest*'
+
+# Flips every device toggle, checks the device reports it, then restores the original (USB/emulator only)
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*DeviceControlsTest*'
 
 # Renders the real desktop UI offscreen, clicks through every screen and saves PNGs
 PEEKR_SCREENSHOTS=build/shots ./gradlew :desktop:test --tests '*ScreenshotTest*'
