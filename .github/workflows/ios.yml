@@ -13,7 +13,9 @@ concurrency:
 
 jobs:
   simulator-e2e:
-    runs-on: macos-15
+    # Intel macOS runners: GitHub's Apple-silicon pool is often short on capacity, and the
+    # Simulator behaves the same for this test.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
