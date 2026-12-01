@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,17 +56,20 @@ fun LogsScreen(conn: AppTarget) {
         if (follow && filtered.isNotEmpty()) listState.scrollToItem(filtered.lastIndex)
     }
 
+    // Narrow panes (side by side) get a compact toolbar: short level names, smaller search.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val narrow = maxWidth < 900.dp
     Column(Modifier.fillMaxSize()) {
         Toolbar {
-            SearchField(query, { query = it }, "Filter by tag or message", Modifier.width(320.dp))
-            Text("Level", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SearchField(query, { query = it }, if (narrow) "Filter" else "Filter by tag or message", Modifier.width(if (narrow) 140.dp else 320.dp))
+            if (!narrow) Text("Level", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // A threshold, like logcat: picking "Warn" shows Warn, Error and Assert, so those stay highlighted.
             LogLevel.entries.forEach { level ->
                 WithTooltip(
                     if (level == LogLevel.ASSERT) "Show only Assert (wtf) logs"
                     else "Show ${level.label()} and above",
                 ) {
-                    Pill(level.label(), selected = level >= minLevel, color = PeekrPalette.level(level)) {
+                    Pill(if (narrow) level.label().take(1) else level.label(), selected = level >= minLevel, color = PeekrPalette.level(level)) {
                         minLevel = level
                     }
                 }
@@ -74,7 +78,7 @@ fun LogsScreen(conn: AppTarget) {
                 Pill("Follow", selected = follow) { follow = !follow }
             }
             Spacer(Modifier.weight(1f))
-            Text("${filtered.size} / ${logs.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!narrow) Text("${filtered.size} / ${logs.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SmallButton("Clear") { conn.clearLogs() }
         }
         if (filtered.isEmpty()) {
@@ -89,6 +93,7 @@ fun LogsScreen(conn: AppTarget) {
                 }
             }
         }
+    }
     }
 }
 

@@ -12,6 +12,7 @@ import dev.peekr.protocol.Methods
 import dev.peekr.protocol.MockRule
 import dev.peekr.protocol.MockRuleId
 import dev.peekr.protocol.MockRuleList
+import dev.peekr.protocol.NetworkConditions
 import dev.peekr.protocol.NetworkReplay
 import dev.peekr.protocol.NetworkRequest
 import dev.peekr.protocol.NetworkResponse
@@ -84,6 +85,10 @@ class AppConnection(
 
     private val _mocks = MutableStateFlow<List<MockRule>>(emptyList())
     val mocks: StateFlow<List<MockRule>> = _mocks.asStateFlow()
+
+    /** Null until loaded, and stays null for SDKs older than 0.6 (no network conditions). */
+    private val _conditions = MutableStateFlow<NetworkConditions?>(null)
+    val conditions: StateFlow<NetworkConditions?> = _conditions.asStateFlow()
 
     /** A rule pre-filled from a captured call ("Mock this"), waiting for the Mocks screen to open it. */
     val mockDraft = MutableStateFlow<MockRule?>(null)
@@ -233,16 +238,19 @@ class AppConnection(
         request(Plugins.CRASHES, Methods.CRASHES_CLEAR)
     }
 
-    suspend fun refreshMocks() {
-        _mocks.value = call<MockRuleList>(Plugins.MOCKS, Methods.MOCKS_LIST).rules
-    }
+    suspend fun refreshMocks() = applyMocks(call(Plugins.MOCKS, Methods.MOCKS_LIST))
 
-    suspend fun saveMock(rule: MockRule) {
-        _mocks.value = call<MockRuleList>(Plugins.MOCKS, Methods.MOCKS_SAVE, PeekrProtocol.toPayload(rule)).rules
-    }
+    suspend fun saveMock(rule: MockRule) = applyMocks(call(Plugins.MOCKS, Methods.MOCKS_SAVE, PeekrProtocol.toPayload(rule)))
 
-    suspend fun deleteMock(id: String) {
-        _mocks.value = call<MockRuleList>(Plugins.MOCKS, Methods.MOCKS_DELETE, PeekrProtocol.toPayload(MockRuleId(id))).rules
+    suspend fun deleteMock(id: String) =
+        applyMocks(call(Plugins.MOCKS, Methods.MOCKS_DELETE, PeekrProtocol.toPayload(MockRuleId(id))))
+
+    suspend fun setConditions(conditions: NetworkConditions) =
+        applyMocks(call(Plugins.MOCKS, Methods.MOCKS_CONDITIONS, PeekrProtocol.toPayload(conditions)))
+
+    private fun applyMocks(list: MockRuleList) {
+        _mocks.value = list.rules
+        _conditions.value = list.conditions
     }
 
     override fun clearLogs() {

@@ -106,6 +106,31 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) {
             "Tokyo" to (35.6762 to 139.6503),
         )
 
+        /** Ready-made APNs payloads, as (name, JSON). */
+        val PUSH_TEMPLATES = listOf(
+            "Alert" to """{
+  "aps": {
+    "alert": { "title": "Hello from Peekr", "body": "This push was sent from the desktop." },
+    "sound": "default",
+    "badge": 1
+  }
+}""",
+            "Badge only" to """{
+  "aps": { "badge": 5 }
+}""",
+            "Silent (background)" to """{
+  "aps": { "content-available": 1 },
+  "type": "sync"
+}""",
+            "With deep link" to """{
+  "aps": {
+    "alert": { "title": "New message", "body": "Tap to open it in the app." },
+    "sound": "default"
+  },
+  "url": "myapp://messages/42"
+}""",
+        )
+
         const val DEFAULT_PUSH = """{
   "aps": {
     "alert": {

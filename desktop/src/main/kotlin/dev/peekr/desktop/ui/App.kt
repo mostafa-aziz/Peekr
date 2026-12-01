@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SwapVert
@@ -33,6 +34,9 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import dev.peekr.desktop.Updater
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +62,7 @@ import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.connection.SimulatorAppSession
 import dev.peekr.desktop.ui.screens.SimulatorScreen
 import dev.peekr.desktop.connection.DeviceManager
+import dev.peekr.desktop.connection.DeviceRef
 import dev.peekr.desktop.ui.screens.AppControlsScreen
 import dev.peekr.desktop.ui.screens.CrashesScreen
 import dev.peekr.desktop.ui.screens.DatabaseScreen
@@ -67,6 +72,7 @@ import dev.peekr.desktop.ui.screens.LogsScreen
 import dev.peekr.desktop.ui.screens.MocksScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen
 import dev.peekr.desktop.ui.screens.PreferencesScreen
+import dev.peekr.desktop.ui.screens.PerformanceScreen
 
 /** The released version, baked in at build time (see generateVersionResource in desktop/build.gradle.kts). */
 val APP_VERSION: String = Screen::class.java.getResource("/peekr-version.txt")?.readText()?.trim() ?: "dev"
@@ -85,6 +91,7 @@ enum class Screen(
     Database("Database", Icons.Outlined.Storage),
     Preferences("Preferences", Icons.Outlined.Tune),
     Crashes("Crashes", Icons.Outlined.BugReport),
+    Performance("Performance", Icons.Outlined.Speed),
     FeatureFlags("Feature flags", Icons.Outlined.Flag),
     AppControls("App controls", Icons.Outlined.Apps),
 
@@ -99,11 +106,20 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
     val status by manager.status.collectAsState()
     var selectedKey by remember { mutableStateOf<String?>(null) }
     var screen by remember { mutableStateOf(Screen.Logs) }
+    // Side by side: a second pane with its own app and screen.
+    var split by remember { mutableStateOf(false) }
+    var secondKey by remember { mutableStateOf<String?>(null) }
+    var secondScreen by remember { mutableStateOf(Screen.Logs) }
 
     val selected = targets.firstOrNull { it.key == selectedKey }
         ?: targets.firstOrNull { it.hasSdk && it.isAlive.value }
         ?: targets.firstOrNull { it.isAlive.value }
         ?: targets.firstOrNull()
+    // By default the second pane shows another app, ideally on a different device.
+    val second = targets.firstOrNull { it.key == secondKey }
+        ?: targets.firstOrNull { it != selected && it.serial != selected?.serial && it.isAlive.value }
+        ?: targets.firstOrNull { it != selected }
+        ?: selected
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Row {
@@ -115,59 +131,138 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
                 onScreen = { screen = it },
                 status = status,
                 updater = updater,
+                split = split,
+                onSplit = { split = it },
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                // Device toggles only need a device (or Simulator), not an app.
-                val device = devices.firstOrNull { it.id == selected?.serial } ?: devices.firstOrNull()
-                when {
-                    screen == Screen.DeviceToggles && device != null -> key(device.id) {
-                        if (device.isIos) {
-                            val controls = remember(device.id) { manager.simulatorControls(device.id) }
-                            if (controls != null) SimulatorScreen(controls, manager.simulatorApps(device.id))
-                            else EmptyState("Simulator not available")
-                        } else {
-                            DeviceScreen(remember(device.id) { manager.deviceControls(device.id) })
-                        }
-                    }
-
-                    selected == null -> EmptyState(
-                        if (devices.isEmpty()) "No device connected" else "No debuggable app running",
-                        if (devices.isEmpty()) {
-                            "Connect an Android phone with USB debugging, start an emulator, or boot an iOS Simulator (on a Mac). " +
-                                "Peekr finds it automatically.\n\n$status"
-                        } else {
-                            "Open a debug build of your app (anything you run from Android Studio). " +
-                                "Peekr lists debuggable apps automatically; add the Peekr SDK for network inspection and mocks."
-                        },
-                    )
-
-                    screen.sdkOnly && selected is SimulatorAppSession -> EmptyState(
-                        "${screen.label} isn't available for iOS yet",
-                        "Peekr inspects Simulator apps from the outside, which can't see their network traffic. " +
-                            "Logs, databases, preferences, crashes and the Simulator toggles all work.",
-                    )
-
-                    screen.sdkOnly && selected !is AppConnection -> SdkRequiredState(screen)
-
-                    // A new target object (e.g. the app restarted with the SDK) resets screen state.
-                    else -> key(selected) {
-                        when (screen) {
-                            Screen.Logs -> LogsScreen(selected)
-                            Screen.Network -> NetworkScreen(selected as AppConnection) { draft ->
-                                selected.mockDraft.value = draft
-                                screen = Screen.Mocks
-                            }
-                            Screen.Mocks -> MocksScreen(selected as AppConnection)
-                            Screen.Database -> DatabaseScreen(selected)
-                            Screen.Preferences -> PreferencesScreen(selected)
-                            Screen.Crashes -> CrashesScreen(selected)
-                            Screen.FeatureFlags -> FlagsScreen(selected)
-                            Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
-                            Screen.DeviceToggles -> Unit // handled above
-                        }
-                    }
+            if (!split) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    ContentPane(manager, devices, selected, screen, onScreen = { screen = it })
                 }
+            } else {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    PaneHeader(targets, selected, { selectedKey = it.key }, screen, { screen = it })
+                    Box(Modifier.weight(1f)) { ContentPane(manager, devices, selected, screen, onScreen = { screen = it }) }
+                }
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    PaneHeader(targets, second, { secondKey = it.key }, secondScreen, { secondScreen = it }, onClose = { split = false })
+                    Box(Modifier.weight(1f)) { ContentPane(manager, devices, second, secondScreen, onScreen = { secondScreen = it }) }
+                }
+            }
+        }
+    }
+}
+
+/** App and screen pickers above each pane in side-by-side mode. */
+@Composable
+private fun PaneHeader(
+    targets: List<AppTarget>,
+    target: AppTarget?,
+    onTarget: (AppTarget) -> Unit,
+    screen: Screen,
+    onScreen: (Screen) -> Unit,
+    onClose: (() -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Picker(
+            label = target?.let { "${it.title.value} · ${it.subtitle.value}" } ?: "No app",
+            options = targets.map { "${it.title.value} · ${it.subtitle.value}" to it },
+            modifier = Modifier.weight(1f),
+            onPick = onTarget,
+        )
+        Picker(label = screen.label, options = Screen.entries.map { it.label to it }, onPick = onScreen)
+        if (onClose != null) SmallButton("Close") { onClose() }
+    }
+    HorizontalDivider(color = colors.outlineVariant)
+}
+
+@Composable
+private fun <T> Picker(label: String, options: List<Pair<String, T>>, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier) {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .border(1.dp, colors.outline, RoundedCornerShape(6.dp))
+                .clickable { open = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text("  ▾", fontSize = 11.sp, color = colors.onSurfaceVariant)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (text, value) ->
+                DropdownMenuItem(text = { Text(text, fontSize = 13.sp) }, onClick = { open = false; onPick(value) })
+            }
+        }
+    }
+}
+
+/** What one pane shows: [screen] for [selected], or an empty state explaining what's missing. */
+@Composable
+private fun ContentPane(
+    manager: DeviceManager,
+    devices: List<DeviceRef>,
+    selected: AppTarget?,
+    screen: Screen,
+    onScreen: (Screen) -> Unit,
+) {
+    // Device toggles only need a device (or Simulator), not an app.
+    val device = devices.firstOrNull { it.id == selected?.serial } ?: devices.firstOrNull()
+    when {
+        screen == Screen.DeviceToggles && device != null -> key(device.id) {
+            if (device.isIos) {
+                val controls = remember(device.id) { manager.simulatorControls(device.id) }
+                if (controls != null) SimulatorScreen(controls, manager.simulatorApps(device.id))
+                else EmptyState("Simulator not available")
+            } else {
+                DeviceScreen(remember(device.id) { manager.deviceControls(device.id) })
+            }
+        }
+
+        selected == null -> EmptyState(
+            if (devices.isEmpty()) "No device connected" else "No debuggable app running",
+            if (devices.isEmpty()) {
+                "Connect an Android phone with USB debugging, start an emulator, or boot an iOS Simulator (on a Mac). " +
+                    "Peekr finds it automatically."
+            } else {
+                "Open a debug build of your app (anything you run from Android Studio). " +
+                    "Peekr lists debuggable apps automatically; add the Peekr SDK for network inspection and mocks."
+            },
+        )
+
+        screen.sdkOnly && selected is SimulatorAppSession -> EmptyState(
+            "${screen.label} isn't available for iOS yet",
+            "Peekr inspects Simulator apps from the outside, which can't see their network traffic. " +
+                "Logs, databases, preferences, crashes and the Simulator toggles all work.",
+        )
+
+        screen.sdkOnly && selected !is AppConnection -> SdkRequiredState(screen)
+
+        // A new target object (e.g. the app restarted with the SDK) resets screen state.
+        else -> key(selected) {
+            when (screen) {
+                Screen.Logs -> LogsScreen(selected)
+                Screen.Network -> NetworkScreen(selected as AppConnection) { draft ->
+                    selected.mockDraft.value = draft
+                    onScreen(Screen.Mocks)
+                }
+                Screen.Mocks -> MocksScreen(selected as AppConnection)
+                Screen.Database -> DatabaseScreen(selected)
+                Screen.Preferences -> PreferencesScreen(selected)
+                Screen.Crashes -> CrashesScreen(selected)
+                Screen.Performance -> PerformanceScreen(selected, remember(selected.key) { manager.performance(selected) })
+                Screen.FeatureFlags -> FlagsScreen(selected)
+                Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
+                Screen.DeviceToggles -> Unit // handled above
             }
         }
     }
@@ -194,6 +289,8 @@ private fun Sidebar(
     onScreen: (Screen) -> Unit,
     status: String,
     updater: Updater?,
+    split: Boolean,
+    onSplit: (Boolean) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.width(250.dp).fillMaxHeight().background(colors.surface)) {
@@ -204,7 +301,15 @@ private fun Sidebar(
             Text("Peekr", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp))
         }
 
-        SectionLabel("Apps", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Apps", Modifier.weight(1f))
+            Text(
+                if (split) "Single view" else "Side by side",
+                fontSize = 11.sp,
+                color = colors.primary,
+                modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { onSplit(!split) }.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
         Column(Modifier.weight(0.45f, fill = false).verticalScroll(rememberScrollState())) {
             if (targets.isEmpty()) {
                 Text("None yet", color = colors.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

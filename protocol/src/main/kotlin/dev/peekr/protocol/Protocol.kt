@@ -89,6 +89,8 @@ object Methods {
     const val MOCKS_LIST = "list"
     const val MOCKS_SAVE = "save"
     const val MOCKS_DELETE = "delete"
+    /** Sets [NetworkConditions]; also returns the full MockRuleList. */
+    const val MOCKS_CONDITIONS = "conditions"
 
     // flags: the flags the app has read so far (FlagDefinitionList)
     const val FLAGS_LIST = "list"

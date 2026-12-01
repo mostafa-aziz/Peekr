@@ -7,6 +7,7 @@ import dev.peekr.protocol.Methods
 import dev.peekr.protocol.MockRule
 import dev.peekr.protocol.MockRuleId
 import dev.peekr.protocol.MockRuleList
+import dev.peekr.protocol.NetworkConditions
 import dev.peekr.protocol.PeekrProtocol
 import dev.peekr.protocol.Plugins
 import kotlinx.serialization.json.JsonElement
@@ -23,11 +24,18 @@ internal class MocksPlugin(context: Context) : PeekrPlugin {
     private val file = File(context.filesDir, "peekr/mocks.json")
 
     @Volatile
-    private var rules: List<MockRule> = load()
+    private var saved: MockRuleList = load()
+    private val rules: List<MockRule> get() = saved.rules
+
+    /** Slow, flaky or offline simulation; null or disabled means the real network. */
+    val conditions: NetworkConditions? get() = saved.conditions
 
     init {
         val active = rules.count { it.enabled }
         if (active > 0) Log.w("Peekr", "$active network mock(s) active; responses for matching requests are fake")
+        conditions?.takeIf { it.enabled && !it.isNoop }?.let {
+            Log.w("Peekr", "Network conditions active: delay=${it.delayMs}ms, failures=${it.failurePercent}%, offline=${it.offline}")
+        }
     }
 
     /** First enabled rule matching the request, or null to go to the network. */
@@ -47,24 +55,37 @@ internal class MocksPlugin(context: Context) : PeekrPlugin {
                 val target = PeekrProtocol.fromPayload<MockRuleId>(payload).id
                 update { current -> current.filterNot { it.id == target } }
             }
+            Methods.MOCKS_CONDITIONS -> {
+                val next = PeekrProtocol.fromPayload<NetworkConditions>(payload)
+                write(
+                    saved.copy(
+                        conditions = next.copy(
+                            failurePercent = next.failurePercent.coerceIn(0, 100),
+                            delayMs = next.delayMs.coerceIn(0, 120_000),
+                        ),
+                    ),
+                )
+            }
             else -> return super.handle(method, payload)
         }
-        return PeekrProtocol.toPayload(MockRuleList(rules))
+        return PeekrProtocol.toPayload(saved.copy(conditions = saved.conditions ?: NetworkConditions()))
     }
 
     @Synchronized
-    private fun update(change: (List<MockRule>) -> List<MockRule>) {
-        val next = change(rules)
+    private fun update(change: (List<MockRule>) -> List<MockRule>) = write(saved.copy(rules = change(rules)))
+
+    @Synchronized
+    private fun write(next: MockRuleList) {
         file.parentFile?.mkdirs()
-        file.writeText(PeekrProtocol.json.encodeToString(MockRuleList.serializer(), MockRuleList(next)))
-        rules = next
+        file.writeText(PeekrProtocol.json.encodeToString(MockRuleList.serializer(), next))
+        saved = next
     }
 
-    private fun load(): List<MockRule> = runCatching {
-        if (!file.isFile) return emptyList()
-        PeekrProtocol.json.decodeFromString(MockRuleList.serializer(), file.readText()).rules
+    private fun load(): MockRuleList = runCatching {
+        if (!file.isFile) return MockRuleList(emptyList())
+        PeekrProtocol.json.decodeFromString(MockRuleList.serializer(), file.readText())
     }.getOrElse {
         Log.w("Peekr", "Could not read saved mocks; starting with none", it)
-        emptyList()
+        MockRuleList(emptyList())
     }
 }

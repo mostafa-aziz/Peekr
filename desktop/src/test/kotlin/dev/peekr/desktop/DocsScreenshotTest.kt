@@ -15,6 +15,7 @@ import dev.peekr.protocol.FlagDefinition
 import dev.peekr.protocol.FlagType
 import dev.peekr.protocol.HttpHeader
 import dev.peekr.protocol.MockRule
+import dev.peekr.protocol.NetworkConditions
 import dev.peekr.protocol.UrlMatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,20 +101,27 @@ class DocsScreenshotTest {
                     body = "{\n  \"error\": \"service_unavailable\",\n  \"retryAfter\": 30\n}",
                 )
                 runBlocking { conn.saveMock(mock) }
+                runBlocking { conn.setConditions(NetworkConditions(enabled = true, delayMs = 2_000, urlFilter = "/posts")) }
                 val flags = FlagOverrides(conn)
                 runBlocking { flags.set(FlagDefinition("new_checkout", FlagType.BOOLEAN), "true") }
                 try {
                     shot("logs")
                     sidebar(1); click(500f, 141f); click(955f, 82f); shot("network") // the POST, Request tab (pretty JSON body)
-                    sidebar(2); settle(1_500); click(450f, 80f); shot("mocks")
+                    sidebar(2); settle(1_500); click(450f, 175f); shot("mocks")
                     sidebar(3); click(300f, 142f); shot("database")
                     sidebar(4); shot("preferences")
                     sidebar(5); shot("crashes")
-                    sidebar(6); shot("feature-flags")
-                    sidebar(7); shot("app-controls")
-                    click(60f, 224f + 8 * 42f + 39f); shot("device-toggles") // below the "Device" label
+                    // Something to draw while performance is sampled.
+                    sidebar(6)
+                    repeat(6) { adb.shell(serial, "input swipe 540 1600 540 900 200; input swipe 540 900 540 1600 200") }
+                    settle(8_000); shot("performance")
+                    sidebar(7); shot("feature-flags")
+                    sidebar(8); shot("app-controls")
+                    click(60f, 224f + 9 * 42f + 39f); shot("device-toggles") // below the "Device" label
+                    sidebar(0); click(205f, 67f); settle(2_000); shot("side-by-side") // "Side by side" next to "Apps"
                 } finally {
                     runBlocking {
+                        runCatching { conn.setConditions(NetworkConditions()) }
                         runCatching { conn.deleteMock(mock.id) }
                         runCatching { flags.clear("new_checkout") }
                     }

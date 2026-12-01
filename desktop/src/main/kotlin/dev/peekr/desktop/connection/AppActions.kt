@@ -18,7 +18,31 @@ interface AppActions {
     fun permissions(): List<AppPermission>
     fun setPermission(id: String, grant: Boolean)
     fun resetPermissions()
+
+    /** Languages offered in the picker, as (tag, label). */
+    val languages: List<Pair<String, String>>
+    val languageNote: String
+
+    /** The app's own language, or null when it follows the device. */
+    fun appLanguage(): String?
+
+    /** Switches the app to [tag] (null: back to the device language) and restarts it so it shows. */
+    fun setAppLanguage(tag: String?)
+
+    /** iOS Simulator only: test push notifications. */
+    val canSendPush: Boolean get() = false
+    fun sendPush(payload: String): Unit = throw UnsupportedOperationException("Push notifications are iOS-only")
 }
+
+/** Languages most apps are tested in, plus right-to-left. */
+private val COMMON_LANGUAGES = listOf(
+    "en" to "English",
+    "de" to "German",
+    "fr" to "French",
+    "es" to "Spanish",
+    "ja" to "Japanese",
+    "ar" to "Arabic (RTL)",
+)
 
 /** Android, over adb. Works for any installed app, with or without the SDK. */
 class AdbAppActions(private val adb: Adb, private val serial: String, private val pkg: String) : AppActions {
@@ -62,6 +86,28 @@ class AdbAppActions(private val adb: Adb, private val serial: String, private va
     }
 
     override fun resetPermissions() = throw UnsupportedOperationException()
+
+    // Android's pseudo-locales show untranslated strings (en-XA, [Ŀöñĝéŕ]) and mirrored layouts (ar-XB).
+    override val languages = COMMON_LANGUAGES + listOf("en-XA" to "Pseudo: long text", "ar-XB" to "Pseudo: RTL")
+    override val languageNote =
+        "Android 13+ per-app language; the app restarts its screens. Pseudo-locales only work in debug builds with pseudoLocalesEnabled."
+
+    override fun appLanguage(): String? {
+        requireAndroid13()
+        val out = shell("cmd locale get-app-locales $pkg --user current")
+        return Regex("""\[(.*)]""").find(out)?.groupValues?.get(1)?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    override fun setAppLanguage(tag: String?) {
+        requireAndroid13()
+        val out = shell("cmd locale set-app-locales $pkg --user current --locales '${tag.orEmpty()}'").trim()
+        check(!out.contains("Exception") && !out.contains("Error")) { out.lines().first() }
+    }
+
+    private fun requireAndroid13() {
+        val sdk = shell("getprop ro.build.version.sdk").trim().toIntOrNull() ?: 0
+        check(sdk >= 33) { "Per-app language needs Android 13 or newer (this device is API $sdk)" }
+    }
 
     private fun label(id: String) = id.substringAfterLast('.').split('_')
         .joinToString(" ") { it.lowercase().replaceFirstChar(Char::uppercase) }
@@ -107,6 +153,35 @@ class SimulatorAppActions(
     override fun resetPermissions() {
         check(simctl.run("privacy", udid, "reset", "all", bundleId))
     }
+
+    override val languages = COMMON_LANGUAGES
+    override val languageNote = "Sets AppleLanguages for this app only, then relaunches it."
+
+    private fun prefsDomain(): String =
+        requireNotNull(dataFolder()) { "Couldn't find the app's data folder" }.resolve("Library/Preferences/$bundleId").absolutePath
+
+    override fun appLanguage(): String? {
+        val out = simctl.run("spawn", udid, "defaults", "read", prefsDomain(), "AppleLanguages")
+        if (out.contains("does not exist")) return null
+        // Prints an old-style plist array: ( fr, "en-US" )
+        return out.removePrefix("(").lineSequence().map { it.trim().trim(',', '"', ')') }.firstOrNull { it.isNotEmpty() && it != "(" }
+    }
+
+    override fun setAppLanguage(tag: String?) {
+        val domain = prefsDomain()
+        if (tag == null) {
+            simctl.run("spawn", udid, "defaults", "delete", domain, "AppleLanguages")
+        } else {
+            check(simctl.run("spawn", udid, "defaults", "write", domain, "AppleLanguages", "-array", tag))
+        }
+        // Apps read their language at launch.
+        simctl.run("terminate", udid, bundleId)
+        check(simctl.run("launch", udid, bundleId))
+    }
+
+    override val canSendPush = true
+
+    override fun sendPush(payload: String) = check(simctl.runWithInput(payload, "push", udid, bundleId, "-"))
 
     private fun check(output: String) {
         val problem = output.lines().firstOrNull { it.contains("error", true) || it.contains("Invalid") || it.contains("Usage:") }

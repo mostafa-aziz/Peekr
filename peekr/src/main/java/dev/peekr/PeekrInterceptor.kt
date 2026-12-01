@@ -2,6 +2,7 @@ package dev.peekr
 
 import android.util.Log
 import dev.peekr.protocol.MockRule
+import dev.peekr.protocol.NetworkConditions
 import dev.peekr.protocol.NetworkRequest
 import dev.peekr.protocol.NetworkResponse
 import okhttp3.Headers
@@ -14,6 +15,10 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlin.random.Random
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
@@ -40,10 +45,12 @@ class PeekrInterceptor : Interceptor {
         val call = chain.call()
         plugin.rememberReplay(id) { call.clone().enqueue(IgnoreResult) }
 
-        val rule = Peekr.mocks?.match(request.method, request.url.toString())
-        val mocked = rule?.let { buildMockResponse(request, it) }
-
+        var rule: MockRule? = null
+        var mocked: Response? = null
         val response = try {
+            Peekr.mocks?.conditions?.takeIf { it.appliesTo(request.url.toString()) }?.let(::simulateConditions)
+            rule = Peekr.mocks?.match(request.method, request.url.toString())
+            mocked = rule?.let { buildMockResponse(request, it) }
             mocked ?: chain.proceed(request)
         } catch (e: IOException) {
             plugin.onResponse(
@@ -87,11 +94,27 @@ class PeekrInterceptor : Interceptor {
                     body = text,
                     bodySize = size,
                     bodyTruncated = truncated,
-                    mockRuleId = if (mocked != null) rule.id else null,
+                    mockRuleId = if (mocked != null) rule?.id else null,
                 ),
             )
         }
         return response
+    }
+
+    /** Waits and/or fails the way [conditions] says; returns normally to let the request continue. */
+    private fun simulateConditions(conditions: NetworkConditions) {
+        if (conditions.offline) throw UnknownHostException("Peekr: simulated offline (Network conditions)")
+        if (conditions.delayMs > 0) {
+            try {
+                Thread.sleep(conditions.delayMs)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw InterruptedIOException("Canceled during the simulated delay")
+            }
+        }
+        if (conditions.failurePercent > 0 && Random.nextInt(100) < conditions.failurePercent) {
+            throw SocketTimeoutException("Peekr: simulated failure (${conditions.failurePercent}% of requests fail)")
+        }
     }
 
     /** A synthetic response for [rule]; null (go to the network) if the rule's headers are invalid. */

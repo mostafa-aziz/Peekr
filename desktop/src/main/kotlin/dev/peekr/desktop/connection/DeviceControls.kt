@@ -93,6 +93,15 @@ class DeviceControls(private val adb: Adb, val serial: String) {
 
     fun setShowTaps(on: Boolean) = shell("settings put system show_touches ${if (on) 1 else 0}")
 
+    /** Only emulators accept a fake GPS position from adb; real phones need a mock-location app. */
+    val isEmulator: Boolean get() = serial.startsWith("emulator-")
+
+    /** Moves the emulator's GPS. `geo fix` takes longitude first. */
+    fun setLocation(lat: Double, lon: Double) {
+        val out = adb.run("-s", serial, "emu", "geo", "fix", lon.toString(), lat.toString()).trim()
+        check(out.isEmpty() || out.startsWith("OK")) { out.lines().first() }
+    }
+
     private fun shell(command: String): String = adb.run("-s", serial, "shell", command)
 
     // ---- capture and deep links ----

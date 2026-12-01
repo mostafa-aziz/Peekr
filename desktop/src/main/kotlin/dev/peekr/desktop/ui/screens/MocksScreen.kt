@@ -62,6 +62,7 @@ fun newMockRule() = MockRule(id = UUID.randomUUID().toString(), urlPattern = "",
 @Composable
 fun MocksScreen(conn: AppConnection) {
     val rules by conn.mocks.collectAsState()
+    val conditions by conn.conditions.collectAsState()
     val calls by conn.network.collectAsState()
     val draftFromNetwork by conn.mockDraft.collectAsState()
     val scope = rememberCoroutineScope()
@@ -96,6 +97,9 @@ fun MocksScreen(conn: AppConnection) {
             SmallButton("New mock") { editing = newMockRule() }
         }
         error?.let { ErrorText(it) }
+        NetworkConditionsBar(conditions) { next ->
+            scope.launch { runCatching { conn.setConditions(next) }.onSuccess { error = null }.onFailure { error = it.message } }
+        }
 
         SplitPane(
             leftWidthFraction = 0.36f,

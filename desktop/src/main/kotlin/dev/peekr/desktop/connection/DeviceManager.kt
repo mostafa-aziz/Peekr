@@ -176,6 +176,12 @@ class DeviceManager(private val scope: CoroutineScope) {
         else -> adb?.let { AdbAppActions(it, target.serial, target.packageName) }
     }
 
+    /** CPU, memory and frame sampling for [target], or null when the needed tool (adb/simctl) is missing. */
+    fun performance(target: AppTarget): PerformanceSource? = when (target) {
+        is SimulatorAppSession -> simctl?.let { SimulatorPerformance(target.serial, target.executable) }
+        else -> adb?.let { AdbPerformance(it, target.serial, target.packageName) }
+    }
+
     /** (bundle id, display name) of the apps installed on a Simulator, e.g. for sending pushes. */
     fun simulatorApps(udid: String): List<Pair<String, String>> = simApps[udid].orEmpty().map { it.bundleId to it.displayName }
 

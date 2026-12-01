@@ -104,7 +104,33 @@ data class MockRule(
 }
 
 @Serializable
-data class MockRuleList(val rules: List<MockRule>)
+data class MockRuleList(
+    val rules: List<MockRule>,
+    /** Absent from SDKs older than 0.6, which can't simulate network conditions. */
+    val conditions: NetworkConditions? = null,
+)
+
+/**
+ * Makes matching requests slow, flaky or offline, to test loading states, retries and error
+ * screens. Applied before mocks, so mocked responses are slowed down too.
+ */
+@Serializable
+data class NetworkConditions(
+    val enabled: Boolean = false,
+    /** Extra time before each request goes out. */
+    val delayMs: Long = 0,
+    /** Share of requests (0-100) that fail with a timeout. */
+    val failurePercent: Int = 0,
+    /** Every matching request fails as if the device had no connection. */
+    val offline: Boolean = false,
+    /** Only URLs containing this text are affected; blank means every request. */
+    val urlFilter: String = "",
+) {
+    fun appliesTo(url: String): Boolean =
+        enabled && (urlFilter.isBlank() || url.contains(urlFilter.trim(), ignoreCase = true))
+
+    val isNoop: Boolean get() = !offline && delayMs <= 0 && failurePercent <= 0
+}
 
 @Serializable
 data class MockRuleId(val id: String)

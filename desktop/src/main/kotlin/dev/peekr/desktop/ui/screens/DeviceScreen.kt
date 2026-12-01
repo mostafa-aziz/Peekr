@@ -172,6 +172,16 @@ fun DeviceScreen(controls: DeviceControls?) {
                 SwitchRow("Mobile data", null, s.mobileData, enabled = !busy) { apply { setMobileData(it) } }
             }
 
+            Section("Location") {
+                if (controls.isEmulator) {
+                    LocationPicker(enabled = !busy, allowOff = false) { name, latLon ->
+                        capture { setLocation(latLon!!.first, latLon.second); "GPS moved to $name" }
+                    }
+                } else {
+                    Note("A fake GPS position can only be set on an emulator. On a phone, use a mock-location app from Developer options.")
+                }
+            }
+
             Section("Deep link") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CompactTextField(url, { url = it }, "myapp://path or https://…", Modifier.weight(1f), mono = true)
@@ -278,9 +288,7 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var location by remember { mutableStateOf<String?>(null) }
     var pushApp by remember { mutableStateOf(apps.firstOrNull()?.first) }
-    var payload by remember { mutableStateOf(SimulatorControls.DEFAULT_PUSH) }
     var url by remember { mutableStateOf("") }
 
     fun apply(done: String? = null, action: SimulatorControls.() -> Unit) = scope.launch {
@@ -337,36 +345,21 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
             }
 
             Section("Location") {
-                StringChoiceRow(
-                    "Simulated location",
-                    "What Core Location reports to apps",
-                    listOf("off" to "Off") + SimulatorControls.LOCATIONS.map { it.first to it.first },
-                    selected = location ?: "off",
-                    enabled = !busy,
-                ) { choice ->
-                    location = choice
-                    apply { setLocation(SimulatorControls.LOCATIONS.firstOrNull { it.first == choice }?.second) }
+                LocationPicker(enabled = !busy, allowOff = true) { name, latLon ->
+                    apply(if (latLon == null) "Location cleared" else "Location set to $name") { setLocation(latLon) }
                 }
             }
 
             Section("Push notification") {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingText("Send a push", "Delivered as if it came from Apple's servers. The app must have asked for notification permission.", Modifier)
-                    if (apps.isEmpty()) {
-                        Note("No apps installed on this Simulator yet.")
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            apps.forEach { (bundleId, name) -> Pill(name, selected = bundleId == pushApp) { pushApp = bundleId } }
-                        }
-                        CompactTextField(payload, { payload = it }, "", Modifier.fillMaxWidth().heightIn(min = 160.dp), singleLine = false, mono = true)
-                        val valid = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) }.isSuccess
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallButton("Send push", enabled = !busy && valid && pushApp != null) {
-                                val target = pushApp ?: return@SmallButton
-                                apply("Push sent to ${apps.firstOrNull { it.first == target }?.second ?: target}") { sendPush(target, payload) }
-                            }
-                            if (!valid) Text("Invalid JSON", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
-                        }
+                if (apps.isEmpty()) {
+                    Note("No apps installed on this Simulator yet.")
+                } else {
+                    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        apps.forEach { (bundleId, name) -> Pill(name, selected = bundleId == pushApp) { pushApp = bundleId } }
+                    }
+                    PushComposer(enabled = !busy && pushApp != null) { payload ->
+                        val target = pushApp ?: return@PushComposer
+                        apply("Push sent to ${apps.firstOrNull { it.first == target }?.second ?: target}") { sendPush(target, payload) }
                     }
                 }
             }

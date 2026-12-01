@@ -133,6 +133,23 @@ class SimulatorModeTest {
             actions.setPermission("photos", true)
             actions.setPermission("photos", false)
             actions.resetPermissions()
+
+            // Performance: the app is a Mac process, so ps sees it.
+            val perf = dev.peekr.desktop.connection.SimulatorPerformance(sim.udid, app.executable)
+            val sample = assertNotNull(perf.sample(), "no performance sample for a running app")
+            println("Performance: $sample")
+            assertTrue(sample.memoryMb!! > 1)
+
+            // Per-app language (relaunches the app) and a test push.
+            actions.setAppLanguage("fr")
+            assertEquals("fr", actions.appLanguage())
+            waitFor("app running after language change", 30_000) { bundle in simctl.runningBundleIds(sim.udid) }
+            actions.setAppLanguage(null)
+            assertEquals(null, actions.appLanguage())
+            actions.sendPush(SimulatorControls.PUSH_TEMPLATES.first().second)
+            SimulatorControls(simctl, sim).setLocation(52.3676 to 4.9041)
+            println("Language, push and location: OK")
+
             val recorder = SimulatorControls(simctl, sim)
             recorder.startRecording()
             delay(3_000)

@@ -62,6 +62,9 @@ class SimulatorAppSession(
 
     override val title: StateFlow<String> = MutableStateFlow(app.displayName)
     override val subtitle: StateFlow<String> = MutableStateFlow(simulator.label)
+    /** The app's process name on the Mac (for performance sampling). */
+    val executable: String get() = app.executable
+
     private val _alive = MutableStateFlow(false)
     override val isAlive: StateFlow<Boolean> = _alive.asStateFlow()
 

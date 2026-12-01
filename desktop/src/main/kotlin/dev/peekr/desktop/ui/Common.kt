@@ -113,7 +113,7 @@ fun Pill(text: String, selected: Boolean, color: Color = MaterialTheme.colorSche
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Text(text, fontSize = 12.sp, color = if (selected) color else colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = 12.sp, color = if (selected) color else colors.onSurfaceVariant, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 

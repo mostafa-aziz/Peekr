@@ -53,7 +53,8 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 | ![Logs](docs/screenshots/logs.png) **Logs**, filtered by level | ![Mocks](docs/screenshots/mocks.png) **Mocks**: a canned 503 for checkout |
 | ![Feature flags](docs/screenshots/feature-flags.png) **Feature flags** with an override | ![Database](docs/screenshots/database.png) **Database**: browse tables, run SQL |
 | ![Crashes](docs/screenshots/crashes.png) **Crashes**, the app's own frames highlighted | ![Device toggles](docs/screenshots/device-toggles.png) **Device toggles**: dark mode, font size, airplane mode… |
-| ![Preferences](docs/screenshots/preferences.png) **Preferences**, edited live | ![App controls](docs/screenshots/app-controls.png) **App controls**: restart, clear data, permissions |
+| ![Preferences](docs/screenshots/preferences.png) **Preferences**, edited live | ![App controls](docs/screenshots/app-controls.png) **App controls**: restart, clear data, permissions, language |
+| ![Performance](docs/screenshots/performance.png) **Performance**: memory, CPU and janky frames | ![Side by side](docs/screenshots/side-by-side.png) **Side by side**: two apps or screens at once |
 
 ## Features
 
@@ -61,12 +62,13 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 |---|---|---|
 | **Logs** | Streams the app's logcat output (`Log.*`, Timber and system messages for your process), with level and text filters. | ✅ |
 | **Network** | Shows OkHttp requests and responses: headers, pretty-printed JSON bodies, timing and size. Sensitive headers are redacted. **Replay** a request through the app, **copy it as cURL**, and search inside bodies. | ❌ needs the SDK |
-| **Mocks** | Serves canned responses (status, headers, JSON body, optional delay) instead of calling the network. Rules match on method plus URL (contains, exact or regex). **Mock this** on any captured request pre-fills a rule, and mocked calls are tagged **MOCK**. Rules are stored on the device and survive restarts. | ❌ needs the SDK |
+| **Mocks** | Serves canned responses (status, headers, JSON body, optional delay) instead of calling the network. Rules match on method plus URL (contains, exact or regex). **Mock this** on any captured request pre-fills a rule, and mocked calls are tagged **MOCK**. Rules are stored on the device and survive restarts. **Network conditions** make requests slow (+2 s, +8 s or your own delay), flaky (a share of requests fail) or offline, for every URL or only matching ones. | ❌ needs the SDK |
 | **Database** | Browses every SQLite/Room database, with a table viewer and a SQL console for reads and writes. | ✅ read-only |
 | **Preferences** | Shows a live view of all SharedPreferences files, where you can edit, add and delete keys. | ✅ edits restart the app |
 | **Crashes** | Records Java/Kotlin crashes, passing them on to existing handlers like Crashlytics. On API 30+ it also records ANRs and native crashes. | ✅ |
+| **Performance** | Live charts of memory (PSS), CPU and janky frames, sampled every 2 s from outside the app. | ✅ |
 | **Feature flags** | Import flags (JSON or Firebase Remote Config) and override them for testing. [More below](#feature-flags). | ✅ |
-| **App controls** | Restart, stop or clear the app's data, and grant or revoke its runtime permissions. | ✅ |
+| **App controls** | Restart, stop or clear the app's data, grant or revoke its runtime permissions, and switch the app's language (Android 13+, including pseudo-locales for long text and RTL). | ✅ |
 
 Without the SDK, Peekr inspects any *debuggable* app (anything you run from Android Studio) over adb. It's listed in the sidebar with an **adb** tag. Release builds from the Play Store aren't debuggable, so Peekr can't see them.
 
@@ -76,8 +78,11 @@ Without the SDK, Peekr inspects any *debuggable* app (anything you run from Andr
 |---|---|
 | Appearance | Dark theme, font size (0.85×–2×), bold text (API 31+), display size |
 | Connectivity | Airplane mode, Wi-Fi, mobile data |
+| Location | Fake GPS position: city presets or your own coordinates (emulators only) |
 | Developer | Animation speed (off–5×), show layout bounds, show taps |
 | Capture | Screenshots and screen recordings saved to your Desktop; open deep links |
+
+**Side by side** (next to "Apps" in the sidebar) splits the window into two panes, each with its own app and screen, for example Android and iOS logs of the same flow.
 
 Font *family* can't be changed over adb on stock Android, because it's a manufacturer setting. Over wireless adb, turning off Wi-Fi or turning on airplane mode will disconnect Peekr.
 
@@ -91,10 +96,11 @@ On a Mac with Xcode, Peekr finds every booted iOS Simulator and lists the apps i
 | Database | ✅ every SQLite file in the app's data folder (Core Data, SwiftData, GRDB), read **and** write |
 | Preferences | ✅ `UserDefaults`, edited live; arrays, dictionaries and dates are shown read-only |
 | Crashes | ✅ the crash reports macOS writes for Simulator apps, titled with what happened and where (e.g. "Swift runtime failure in Sample.crash()") |
-| App controls | ✅ restart, stop, clear data; grant, revoke or reset privacy permissions |
+| App controls | ✅ restart, stop, clear data; grant, revoke or reset privacy permissions; app language; **test push notifications** (alert, badge, silent and deep-link templates) |
+| Performance | ✅ memory and CPU (frame timing needs Instruments) |
 | Network / Mocks | ❌ not yet |
 
-The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location, deep links, screenshots and screen recordings to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
+The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location (presets or your own coordinates), deep links, screenshots and screen recordings to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
 
 There's a sample app in [`ios-sample/`](ios-sample): run `brew install xcodegen && xcodegen generate` there, then open `PeekrSampleIOS.xcodeproj`.
 
@@ -153,8 +159,8 @@ Add the SDK for network inspection, mocks, database writes and live preference e
 
 ```kotlin
 dependencies {
-    debugImplementation("io.github.mostafa-aziz:peekr:0.5.0")
-    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.5.0")
+    debugImplementation("io.github.mostafa-aziz:peekr:0.6.0")
+    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.6.0")
 }
 ```
 
@@ -241,6 +247,7 @@ PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AdbOnlyModeTest*'      # logs, DB,
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AppControlsTest*'      # restart, permissions, clear data, capture, deep links, replay
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*FeatureFlagsTest*'     # flag discovery; overrides with the SDK (live) and adb-only
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*LivePreferencesTest*'  # preference edits restyle the running app
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*ConditionsPerformanceTest*' # slow/flaky/offline network, performance, language, GPS
 PEEKR_IOS_E2E=1 ./gradlew :desktop:test --tests '*SimulatorModeTest*' # iOS Simulator support (on a Mac; CI runs it)
 PEEKR_DOCS_SCREENSHOTS=../docs/screenshots ./gradlew :desktop:test --tests '*DocsScreenshotTest*'  # regenerates the README screenshots
 ```

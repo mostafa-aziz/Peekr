@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,6 +39,7 @@ import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
 import dev.peekr.desktop.ui.PeekrPalette
+import dev.peekr.desktop.ui.Pill
 import dev.peekr.desktop.ui.SectionLabel
 import dev.peekr.desktop.ui.SmallButton
 import dev.peekr.desktop.ui.Toolbar
@@ -58,6 +60,15 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    // "" = follows the device; null = not read yet or unsupported.
+    var language by remember { mutableStateOf<String?>(null) }
+    var languageProblem by remember { mutableStateOf<String?>(null) }
+
+    fun readLanguage() = scope.launch {
+        runCatching { withContext(Dispatchers.IO) { actions.appLanguage() } }
+            .onSuccess { language = it.orEmpty(); languageProblem = null }
+            .onFailure { language = null; languageProblem = it.message }
+    }
 
     fun run(done: String, action: AppActions.() -> Unit) = scope.launch {
         busy = true
@@ -69,6 +80,7 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
 
     LaunchedEffect(target.key) {
         runCatching { withContext(Dispatchers.IO) { actions.permissions() } }.onSuccess { permissions = it }.onFailure { error = it.message }
+        readLanguage()
     }
 
     if (confirmClear) {
@@ -105,6 +117,32 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
                     SmallButton("Restart", enabled = !busy) { run("Restarted $title") { restart() } }
                     SmallButton("Stop", enabled = !busy) { run("Stopped $title") { stop() } }
                     SmallButton("Clear data…", enabled = !busy) { confirmClear = true }
+                }
+            }
+
+            Card("Language") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(actions.languageNote, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (languageProblem != null) {
+                        Text(languageProblem!!, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Pill("Device language", selected = language == "") {
+                                if (!busy) run("$title follows the device language again") { setAppLanguage(null) }.invokeOnCompletion { readLanguage() }
+                            }
+                            actions.languages.forEach { (tag, label) ->
+                                Pill(label, selected = language.equals(tag, ignoreCase = true)) {
+                                    if (!busy) run("$title is now in $label") { setAppLanguage(tag) }.invokeOnCompletion { readLanguage() }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (actions.canSendPush) {
+                Card("Push notification") {
+                    PushComposer(enabled = !busy) { payload -> run("Push sent to $title") { sendPush(payload) } }
                 }
             }
 
