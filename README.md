@@ -12,6 +12,8 @@ Inspect **logs, network calls, databases, preferences and crashes**, **mock API 
 - **Local only.** The SDK listens on `127.0.0.1` on the device, and the desktop app reaches it through adb. Nothing is exposed on the network.
 - **Keeps itself up to date.** Install once; the desktop app updates itself on launch.
 
+![Peekr's Network screen: captured requests with a pretty-printed JSON body](docs/screenshots/network.png)
+
 ## Installation
 
 ### Windows
@@ -43,6 +45,15 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 - **You need adb.** It comes with Android Studio. Without Android Studio, install [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and put them on your `PATH`.
 - **Why the commands?** Peekr isn't signed with a paid Apple or Microsoft certificate, so the commands take care of the one-time trust step. Updates after that are automatic.
 - **More help:** [INSTALL.md](INSTALL.md) has step-by-step instructions, installs without admin rights or Terminal, uninstalling, and troubleshooting. There's also a [download page](https://mostafa-aziz.github.io/Peekr/download.html).
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Logs](docs/screenshots/logs.png) **Logs**, filtered by level | ![Mocks](docs/screenshots/mocks.png) **Mocks**: a canned 503 for checkout |
+| ![Feature flags](docs/screenshots/feature-flags.png) **Feature flags** with an override | ![Database](docs/screenshots/database.png) **Database**: browse tables, run SQL |
+| ![Crashes](docs/screenshots/crashes.png) **Crashes**, the app's own frames highlighted | ![Device toggles](docs/screenshots/device-toggles.png) **Device toggles**: dark mode, font size, airplane mode… |
+| ![Preferences](docs/screenshots/preferences.png) **Preferences**, edited live | ![App controls](docs/screenshots/app-controls.png) **App controls**: restart, clear data, permissions |
 
 ## Features
 
@@ -142,8 +153,8 @@ Add the SDK for network inspection, mocks, database writes and live preference e
 
 ```kotlin
 dependencies {
-    debugImplementation("io.github.mostafa-aziz:peekr:0.3.0")
-    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.3.0")
+    debugImplementation("io.github.mostafa-aziz:peekr:0.5.0")
+    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.5.0")
 }
 ```
 
@@ -157,7 +168,7 @@ OkHttpClient.Builder()
 
 That's it. Peekr starts automatically in debug builds. Run your app, open the desktop app, and it appears within a couple of seconds.
 
-The Kotlin package is `dev.peekr` (`dev.peekr.PeekrInterceptor`), whatever the Maven coordinates say. Versions up to 0.2.2 were published only to GitHub Packages as `dev.peekr:peekr`; use the Maven Central coordinates above from 0.3.0 on.
+The Kotlin package is `dev.peekr` (`dev.peekr.PeekrInterceptor`, `dev.peekr.PeekrFlags`).
 
 <details>
 <summary>Custom configuration (port, body size limit, redacted headers)</summary>
@@ -203,7 +214,10 @@ protocol/     Shared message format (Kotlin/JVM + kotlinx.serialization), used b
 peekr/        Android SDK: WebSocket server + plugins
 peekr-noop/   Release stand-in with the same public API
 desktop/      Compose for Desktop app
-sample/       Demo app (OkHttp + Room) with a button per plugin
+sample/       Android demo app (OkHttp + Room) with a button per plugin
+ios-sample/   iOS demo app (XcodeGen project) used for the Simulator support
+examples/     Example feature-flag files (Peekr JSON, Firebase Remote Config)
+docs/         README screenshots
 ```
 
 ```bash
@@ -226,47 +240,12 @@ PEEKR_E2E=1 ./gradlew :desktop:test --tests '*DeviceControlsTest*'   # flips eve
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AdbOnlyModeTest*'      # logs, DB, prefs and crashes without the SDK; discovery
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AppControlsTest*'      # restart, permissions, clear data, capture, deep links, replay
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*FeatureFlagsTest*'     # flag discovery; overrides with the SDK (live) and adb-only
-PEEKR_SCREENSHOTS=build/shots ./gradlew :desktop:test --tests '*ScreenshotTest*'   # renders every screen to PNGs
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*LivePreferencesTest*'  # preference edits restyle the running app
+PEEKR_IOS_E2E=1 ./gradlew :desktop:test --tests '*SimulatorModeTest*' # iOS Simulator support (on a Mac; CI runs it)
+PEEKR_DOCS_SCREENSHOTS=../docs/screenshots ./gradlew :desktop:test --tests '*DocsScreenshotTest*'  # regenerates the README screenshots
 ```
 
 **16 KB check:** `scripts/check-16kb.sh <apk>…` fails if an APK contains native libraries or fails `zipalign -P 16`. CI runs it on the sample APKs.
-
-## Releasing
-
-Push a version tag:
-
-```bash
-git tag v0.3.0 && git push origin v0.3.0
-```
-
-The [release workflow](.github/workflows/release.yml) then:
-1. signs and publishes `io.github.mostafa-aziz:peekr`, `peekr-noop` and `peekr-protocol` at that version to Maven Central, plus GitHub Packages as a fallback. Central versions are permanent, and they appear 10–30 minutes after the run;
-2. packages the desktop app for every platform with [Conveyor](https://www.hydraulic.dev/), on one Linux runner, and publishes it to GitHub Releases and the download page. Installed copies update on their next launch.
-
-Every tag reaches all users on their next launch, so don't tag work-in-progress builds. [CI](.github/workflows/ci.yml) runs the build, lint, unit tests and the 16 KB check on every push and pull request.
-
-<details>
-<summary>One-time setup: repository secrets</summary>
-
-Add these under Settings → Secrets and variables → Actions. **Back up both keys:** losing them is far worse than leaking them.
-
-**Desktop app (Conveyor):** every desktop update must be signed with the same root key. If it's lost, installed copies can't update and everyone has to reinstall.
-1. Install [Conveyor](https://downloads.hydraulic.dev/conveyor/download.html) and run `conveyor keys generate`. It saves the key in `defaults.conf` as `app.signing-key = "…"`.
-2. Add `CONVEYOR_SIGNING_KEY` with that value, without the quotes.
-
-**Libraries (Maven Central):**
-1. Sign in to [central.sonatype.com](https://central.sonatype.com) with GitHub. This verifies the `io.github.mostafa-aziz` namespace. Then go to Account → Generate User Token and add its two parts as `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD`.
-2. Create a GPG key, publish the public part, and export the private part. Replace `KEYID` with the key ID from the second command:
-   ```bash
-   gpg --quick-generate-key "Peekr release signing <you@example.com>" rsa4096 sign never
-   gpg --list-secret-keys --keyid-format long
-   gpg --keyserver keyserver.ubuntu.com --send-keys KEYID
-   gpg --export-secret-keys --armor KEYID > peekr-signing-key.asc
-   ```
-3. Add `SIGNING_KEY` with the whole `.asc` file, including the BEGIN/END lines, and `SIGNING_PASSWORD` with its passphrase. Back the file up, then delete it.
-
-Building with Conveyor locally on Windows needs Developer Mode, because it uses symlinks. Releases build on Linux in CI, so you don't need it there.
-</details>
 
 ## License
 
