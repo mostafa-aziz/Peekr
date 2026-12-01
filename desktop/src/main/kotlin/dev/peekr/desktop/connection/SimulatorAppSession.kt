@@ -211,9 +211,17 @@ class SimulatorAppSession(
 
     // ---- preferences (UserDefaults) ----
 
+    /**
+     * The app's UserDefaults live in its sandbox (Library/Preferences/<bundle id>.plist), so `defaults`
+     * is given that path as the domain. Running it inside the Simulator goes through the Simulator's
+     * preferences daemon, so the running app sees edits.
+     */
+    private fun prefsDomain(): String =
+        requireNotNull(dataDir()) { "Couldn't find the app's data folder" }.resolve("Library/Preferences/${app.bundleId}").absolutePath
+
     override suspend fun refreshPrefs() {
         _prefs.value = withContext(Dispatchers.IO) {
-            val xml = simctl.run("spawn", simulator.udid, "defaults", "export", app.bundleId, "-")
+            val xml = simctl.run("spawn", simulator.udid, "defaults", "export", prefsDomain(), "-")
             if (!xml.trimStart().startsWith("<?xml")) return@withContext emptyList()
             listOf(PrefFile(app.bundleId, parsePlistDict(xml)))
         }
@@ -253,7 +261,7 @@ class SimulatorAppSession(
     override suspend fun editPref(edit: PrefEdit) = withContext(Dispatchers.IO) {
         val type = edit.type
         val out = if (type == null) {
-            simctl.run("spawn", simulator.udid, "defaults", "delete", app.bundleId, edit.key)
+            simctl.run("spawn", simulator.udid, "defaults", "delete", prefsDomain(), edit.key)
         } else {
             val value = requireNotNull(edit.value) { "A value is required" }
             val (flag, v) = when (type) {
@@ -263,7 +271,7 @@ class SimulatorAppSession(
                 PrefType.BOOLEAN -> "-bool" to requireNotNull(value.trim().toBooleanStrictOrNull()) { "Expected true or false" }.toString()
                 PrefType.STRING_SET -> throw IllegalArgumentException("Sets aren't supported for iOS preferences")
             }
-            simctl.run("spawn", simulator.udid, "defaults", "write", app.bundleId, edit.key, flag, v)
+            simctl.run("spawn", simulator.udid, "defaults", "write", prefsDomain(), edit.key, flag, v)
         }
         check(!out.contains("Could not", ignoreCase = true) && !out.contains("error", ignoreCase = true)) { out.trim() }
         refreshPrefs()
