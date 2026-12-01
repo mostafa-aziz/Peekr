@@ -3,7 +3,9 @@ package dev.peekr.desktop
 import dev.peekr.desktop.connection.DeviceManager
 import dev.peekr.desktop.connection.Simctl
 import dev.peekr.desktop.connection.SimulatorAppSession
+import dev.peekr.desktop.connection.SimulatorAppActions
 import dev.peekr.desktop.connection.SimulatorControls
+import kotlinx.serialization.json.jsonObject
 import dev.peekr.protocol.PrefEdit
 import dev.peekr.protocol.PrefType
 import kotlinx.coroutines.CoroutineScope
@@ -83,7 +85,38 @@ class SimulatorModeTest {
             println(simctl.run("terminate", sim.udid, bundle).trim())
             println(simctl.run("launch", sim.udid, bundle, "-crash").trim())
             waitFor("crash report", 90_000) { runBlocking { session.listCrashes().crashes.isNotEmpty() } }
-            session.listCrashes().crashes.first().let { println("Crash: ${it.title}\n${it.stackTrace.lines().take(8).joinToString("\n")}") }
+            val crash = session.listCrashes().crashes.first()
+            println("Crash: ${crash.title}\n${crash.stackTrace.lines().take(8).joinToString("\n")}")
+            assertTrue(crash.title.contains("Sample.crash()"), "crash title should point at the app's code: ${crash.title}")
+            // One-off diagnostics: which top-level fields the Simulator's .ips reports contain.
+            java.io.File(System.getProperty("user.home"), "Library/Logs/DiagnosticReports").walkTopDown().maxDepth(2)
+                .filter { it.extension == "ips" && it.readText().contains(bundle) }.maxByOrNull { it.lastModified() }?.let { f ->
+                    val body = kotlinx.serialization.json.Json.parseToJsonElement(f.readText().substringAfter('\n')).jsonObject
+                    println("ips keys: ${body.keys}")
+                    listOf("asi", "termination", "exception", "crashInfo", "lastExceptionBacktrace").forEach { k ->
+                        body[k]?.let { println("ips $k: ${it.toString().take(400)}") }
+                    }
+                }
+
+            // App controls and screen recording.
+            val actions = SimulatorAppActions(simctl, sim.udid, bundle, session::dataDir)
+            actions.restart()
+            waitFor("app running after restart", 30_000) { bundle in simctl.runningBundleIds(sim.udid) }
+            actions.setPermission("photos", true)
+            actions.setPermission("photos", false)
+            actions.resetPermissions()
+            val recorder = SimulatorControls(simctl, sim)
+            recorder.startRecording()
+            delay(3_000)
+            val video = recorder.stopRecording()
+            println("Recording: ${video.name} ${video.length()} bytes")
+            assertTrue(video.length() > 1_000)
+            video.delete()
+            actions.clearData()
+            session.refreshPrefs()
+            assertTrue(session.prefs.value.firstOrNull()?.entries.orEmpty().none { it.key == "username" }, "prefs should be gone after clear data")
+            assertTrue(session.listDatabases().databases.isEmpty(), "databases should be gone after clear data")
+            println("App controls (restart, permissions, clear data) and recording: OK")
         } finally {
             session.close()
         }

@@ -51,6 +51,9 @@ import dev.peekr.desktop.ui.formatDateTime
 import dev.peekr.desktop.ui.formatTime
 import dev.peekr.desktop.ui.prettyPrintIfJson
 import dev.peekr.protocol.HttpHeader
+import dev.peekr.protocol.NetworkRequest
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import java.net.URI
 
 /** A mock pre-filled from a real call: same method, exact URL, captured status, headers' content type and body. */
@@ -74,16 +77,25 @@ fun NetworkScreen(conn: AppConnection, onMock: (MockRule) -> Unit) {
     val calls by conn.network.collectAsState()
     var query by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var searchBodies by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
-    val filtered = remember(calls, query) {
-        calls.filter { query.isBlank() || it.request.url.contains(query, true) || it.request.method.contains(query, true) }
-            .asReversed()
+    val filtered = remember(calls, query, searchBodies) {
+        calls.filter { call ->
+            query.isBlank() || call.request.url.contains(query, true) || call.request.method.contains(query, true) ||
+                (searchBodies && (call.request.body?.contains(query, true) == true || call.response?.body?.contains(query, true) == true))
+        }.asReversed()
     }
     val selected = calls.firstOrNull { it.request.id == selectedId }
 
     Column(Modifier.fillMaxSize()) {
         Toolbar {
-            SearchField(query, { query = it }, "Filter by URL or method", Modifier.width(360.dp))
+            SearchField(query, { query = it }, if (searchBodies) "Filter by URL, method or body text" else "Filter by URL or method", Modifier.width(360.dp))
+            WithTooltip("Also match request and response bodies") {
+                Pill("Search bodies", selected = searchBodies) { searchBodies = !searchBodies }
+            }
+            notice?.let { Text(it, fontSize = 12.sp, color = PeekrPalette.success) }
             Spacer(Modifier.weight(1f))
             Text("${filtered.size} requests", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SmallButton("Clear") {
@@ -105,7 +117,24 @@ fun NetworkScreen(conn: AppConnection, onMock: (MockRule) -> Unit) {
                 }
             },
             right = {
-                if (selected == null) EmptyState("Select a request") else CallDetail(selected) { onMock(mockFrom(selected)) }
+                if (selected == null) {
+                    EmptyState("Select a request")
+                } else {
+                    CallDetail(
+                        call = selected,
+                        onMock = { onMock(mockFrom(selected)) },
+                        onCopyCurl = {
+                            copyToClipboard(toCurl(selected.request))
+                            notice = "Copied as cURL"
+                        },
+                        onReplay = {
+                            scope.launch {
+                                notice = runCatching { conn.replay(selected.request.id) }
+                                    .fold({ "Replayed: it appears at the top of the list" }, { "Replay failed: ${it.message}" })
+                            }
+                        },
+                    )
+                }
             },
         )
     }
@@ -165,7 +194,7 @@ private fun CallRow(call: NetworkCall, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CallDetail(call: NetworkCall, onMock: () -> Unit) {
+private fun CallDetail(call: NetworkCall, onMock: () -> Unit, onCopyCurl: () -> Unit, onReplay: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     val request = call.request
     val response = call.response
@@ -180,6 +209,12 @@ private fun CallDetail(call: NetworkCall, onMock: () -> Unit) {
             Pill("Request", tab == 1) { tab = 1 }
             Pill("Response", tab == 2) { tab = 2 }
             Spacer(Modifier.weight(1f))
+            WithTooltip("Send this request again from the app, through its own OkHttpClient") {
+                SmallButton("Replay", onClick = onReplay)
+            }
+            WithTooltip("Copy as a cURL command (redacted headers need their real values)") {
+                SmallButton("Copy as cURL", onClick = onCopyCurl)
+            }
             WithTooltip("Create a mock pre-filled with this response") {
                 SmallButton("Mock this", onClick = onMock)
             }
@@ -250,4 +285,21 @@ private fun Body(body: String?, truncated: Boolean) {
         fontSize = 12.sp,
         color = if (text == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
     )
+}
+
+/** A runnable cURL command for [request]. Redacted headers (██) are marked so they're easy to spot. */
+internal fun toCurl(request: NetworkRequest): String = buildString {
+    fun quote(s: String) = "'" + s.replace("'", "'\\''") + "'"
+    val newline = " \\\n  "
+    if (request.headers.any { it.value == "██" }) append("# Fill in the redacted (██) header values before running\n")
+    append("curl")
+    if (request.method != "GET" || request.body != null) append(" -X ${request.method}")
+    append(" ").append(quote(request.url))
+    request.headers.forEach { append(newline).append("-H ").append(quote("${it.name}: ${it.value}")) }
+    val body = request.body
+    if (body != null && !(body.startsWith("<") && body.endsWith(">"))) append(newline).append("--data-raw ").append(quote(body))
+}
+
+private fun copyToClipboard(text: String) {
+    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
 }

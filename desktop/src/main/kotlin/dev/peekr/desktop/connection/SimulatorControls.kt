@@ -52,9 +52,30 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) {
 
     fun openUrl(url: String) = check(simctl.run("openurl", udid, url))
 
+    @Volatile private var recorder: Process? = null
+    @Volatile private var recording: File? = null
+    val isRecording: Boolean get() = recorder?.isAlive == true
+
+    fun startRecording() {
+        val file = File(desktopFolder(), "Peekr ${simulator.name} ${LocalDateTime.now().format(FILE_TIME)}.mp4")
+        recording = file
+        recorder = simctl.start("io", udid, "recordVideo", "--codec=h264", "--force", file.absolutePath)
+    }
+
+    /** SIGINT tells simctl to finish writing the video; killing it outright would corrupt the file. */
+    fun stopRecording(): File {
+        val process = recorder ?: throw IllegalStateException("Not recording")
+        ProcessBuilder("kill", "-INT", process.pid().toString()).start().waitFor()
+        process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+        recorder = null
+        val file = requireNotNull(recording)
+        check(file.isFile && file.length() > 0) { "The recording wasn't saved" }
+        return file
+    }
+
     /** Saves a screenshot to the Desktop and returns the file. */
     fun screenshot(): File {
-        val file = File(System.getProperty("user.home"), "Desktop/Peekr ${simulator.name} ${LocalDateTime.now().format(FILE_TIME)}.png")
+        val file = File(desktopFolder(), "Peekr ${simulator.name} ${LocalDateTime.now().format(FILE_TIME)}.png")
         check(simctl.run("io", udid, "screenshot", file.absolutePath))
         require(file.isFile) { "The screenshot wasn't saved" }
         return file

@@ -1,5 +1,9 @@
 package dev.peekr.desktop.connection
 
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
 /**
  * Device-wide settings changed over adb. These need shell-level permissions an app
  * doesn't have, so they run from the desktop rather than through the SDK.
@@ -91,9 +95,63 @@ class DeviceControls(private val adb: Adb, val serial: String) {
 
     private fun shell(command: String): String = adb.run("-s", serial, "shell", command)
 
+    // ---- capture and deep links ----
+
+    @Volatile private var recorder: Process? = null
+    val isRecording: Boolean get() = recorder?.isAlive == true
+
+    /** Saves a PNG screenshot to the Desktop. */
+    fun screenshot(): File {
+        val file = desktopFile("png")
+        check(adb.execOutToFile(serial, "screencap -p", file) && file.length() > 0) { "Couldn't take a screenshot" }
+        return file
+    }
+
+    /** Starts `screenrecord` on the device (Android stops it automatically after 3 minutes). */
+    fun startRecording() {
+        shell("rm -f $RECORDING")
+        recorder = adb.start("-s", serial, "shell", "screenrecord", "--bit-rate", "8000000", RECORDING)
+    }
+
+    /** Stops recording cleanly (SIGINT finalizes the MP4) and saves it to the Desktop. */
+    fun stopRecording(): File {
+        shell("pkill -INT screenrecord")
+        recorder?.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
+        recorder = null
+        Thread.sleep(500)
+        val file = desktopFile("mp4")
+        adb.execOutToFile(serial, "cat $RECORDING", file)
+        shell("rm -f $RECORDING")
+        check(file.length() > 0) { "The recording was empty" }
+        return file
+    }
+
+    /** Opens a deep link (or any URL) the way tapping a link would. */
+    fun openUrl(url: String) {
+        val out = shell("am start -a android.intent.action.VIEW -d '${url.replace("'", "")}'")
+        check(!out.contains("Error")) { out.lines().first { it.contains("Error") }.trim() }
+    }
+
+    private fun desktopFile(extension: String): File =
+        File(desktopFolder(), "Peekr ${LocalDateTime.now().format(FILE_TIME)}.$extension")
+
     private companion object {
+        const val RECORDING = "/sdcard/peekr-recording.mp4"
+        val FILE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd 'at' HH.mm.ss")
         const val MARKER = "@@PEEKR@@"
         // IBinder.SYSPROPS_TRANSACTION ('_SPR'): asks every process to re-read system properties.
         const val SYSPROPS_TRANSACTION = 1599295570
     }
+}
+
+/** The user's Desktop, even when Windows has moved it into OneDrive. */
+fun desktopFolder(): File {
+    val home = File(System.getProperty("user.home"))
+    // On Windows the shell's "home" is the real Desktop (also when it's in OneDrive or has a translated name).
+    val windowsDesktop = if (System.getProperty("os.name").lowercase().contains("win")) {
+        runCatching { javax.swing.filechooser.FileSystemView.getFileSystemView().homeDirectory }.getOrNull()
+    } else {
+        null
+    }
+    return listOfNotNull(windowsDesktop, File(home, "Desktop")).firstOrNull { it.isDirectory } ?: home
 }

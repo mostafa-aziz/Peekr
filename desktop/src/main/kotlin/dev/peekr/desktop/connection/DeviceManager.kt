@@ -170,6 +170,12 @@ class DeviceManager(private val scope: CoroutineScope) {
         return SimulatorControls(simctl, sim)
     }
 
+    /** Restart, clear data and permissions for [target], or null when the needed tool (adb/simctl) is missing. */
+    fun appActions(target: AppTarget): AppActions? = when (target) {
+        is SimulatorAppSession -> simctl?.let { SimulatorAppActions(it, target.serial, target.packageName, target::dataDir) }
+        else -> adb?.let { AdbAppActions(it, target.serial, target.packageName) }
+    }
+
     /** (bundle id, display name) of the apps installed on a Simulator, e.g. for sending pushes. */
     fun simulatorApps(udid: String): List<Pair<String, String>> = simApps[udid].orEmpty().map { it.bundleId to it.displayName }
 

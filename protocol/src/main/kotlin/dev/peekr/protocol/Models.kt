@@ -65,6 +65,9 @@ data class NetworkResponse(
     val mockRuleId: String? = null,
 )
 
+@Serializable
+data class NetworkReplay(val id: String)
+
 // ---- mocks ----
 
 @Serializable

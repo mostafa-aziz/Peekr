@@ -36,6 +36,9 @@ class PeekrInterceptor : Interceptor {
         val startMs = System.currentTimeMillis()
 
         runCatching { plugin.onRequest(captureRequest(id, startMs, request, maxBytes, plugin::redact)) }
+        // Replaying clones the call on the app's own client, so it goes through every interceptor (auth, Peekr) again.
+        val call = chain.call()
+        plugin.rememberReplay(id) { call.clone().enqueue(IgnoreResult) }
 
         val rule = Peekr.mocks?.match(request.method, request.url.toString())
         val mocked = rule?.let { buildMockResponse(request, it) }
@@ -187,4 +190,10 @@ class PeekrInterceptor : Interceptor {
         return listOf("json", "xml", "html", "x-www-form-urlencoded", "javascript", "graphql", "plain")
             .any { sub.contains(it) }
     }
+}
+
+/** Replayed calls show up in Peekr's Network screen; the app doesn't need their results. */
+private object IgnoreResult : okhttp3.Callback {
+    override fun onFailure(call: okhttp3.Call, e: IOException) = Unit
+    override fun onResponse(call: okhttp3.Call, response: Response) = response.close()
 }

@@ -12,6 +12,7 @@ import dev.peekr.protocol.Methods
 import dev.peekr.protocol.MockRule
 import dev.peekr.protocol.MockRuleId
 import dev.peekr.protocol.MockRuleList
+import dev.peekr.protocol.NetworkReplay
 import dev.peekr.protocol.NetworkRequest
 import dev.peekr.protocol.NetworkResponse
 import dev.peekr.protocol.PeekrProtocol
@@ -222,6 +223,11 @@ class AppConnection(
     override val canWriteDatabase = true
 
     override suspend fun listCrashes(): CrashList = call(Plugins.CRASHES, Methods.CRASHES_LIST)
+
+    /** Runs a captured request again inside the app; the new call arrives like any other. */
+    suspend fun replay(requestId: String) {
+        request(Plugins.NETWORK, Methods.NETWORK_REPLAY, PeekrProtocol.toPayload(NetworkReplay(requestId)))
+    }
 
     override suspend fun clearCrashes() {
         request(Plugins.CRASHES, Methods.CRASHES_CLEAR)

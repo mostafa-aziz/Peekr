@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -56,6 +57,7 @@ import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.connection.SimulatorAppSession
 import dev.peekr.desktop.ui.screens.SimulatorScreen
 import dev.peekr.desktop.connection.DeviceManager
+import dev.peekr.desktop.ui.screens.AppControlsScreen
 import dev.peekr.desktop.ui.screens.CrashesScreen
 import dev.peekr.desktop.ui.screens.DatabaseScreen
 import dev.peekr.desktop.ui.screens.DeviceScreen
@@ -81,6 +83,7 @@ enum class Screen(
     Database("Database", Icons.Outlined.Storage),
     Preferences("Preferences", Icons.Outlined.Tune),
     Crashes("Crashes", Icons.Outlined.BugReport),
+    AppControls("App controls", Icons.Outlined.Apps),
 
     // Device-wide, driven over adb rather than the SDK.
     DeviceToggles("Device toggles", Icons.Outlined.PhoneAndroid, deviceLevel = true),
@@ -156,6 +159,7 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
                             Screen.Database -> DatabaseScreen(selected)
                             Screen.Preferences -> PreferencesScreen(selected)
                             Screen.Crashes -> CrashesScreen(selected)
+                            Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
                             Screen.DeviceToggles -> Unit // handled above
                         }
                     }

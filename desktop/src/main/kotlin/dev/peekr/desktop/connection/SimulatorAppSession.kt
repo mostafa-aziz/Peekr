@@ -146,7 +146,8 @@ class SimulatorAppSession(
 
     // ---- databases ----
 
-    private fun dataDir(): File? =
+    /** The app's sandbox folder on this Mac (Documents, Library, tmp), or null if it can't be found. */
+    fun dataDir(): File? =
         (app.dataContainer ?: simctl.dataContainer(simulator.udid, app.bundleId))?.let(::File)?.takeIf { it.isDirectory }
 
     /** Every SQLite file in the app's data folder, keyed by its path relative to that folder. */
@@ -324,10 +325,44 @@ class SimulatorAppSession(
             id = "ips-${file.name}",
             timestamp = timestamp,
             kind = CrashKind.JAVA_CRASH,
-            title = reason?.lineSequence()?.firstOrNull()?.take(300) ?: listOfNotNull(type, signal).joinToString(" ").ifEmpty { "Crash" },
+            title = body?.let { crashTitle(it, type, signal) } ?: reason?.lineSequence()?.firstOrNull()?.take(300) ?: "Crash",
             stackTrace = trace.ifEmpty { headerLine },
             threadName = header.str("app_name"),
         )
+    }
+
+    /**
+     * A readable title. The app's own message (e.g. an exception reason) when the report has one,
+     * otherwise what happened and where in the app's code: "Swift runtime failure in Sample.crash()".
+     */
+    private fun crashTitle(body: JsonObject, type: String?, signal: String?): String {
+        val asi = (body["asi"] as? JsonObject)?.values?.flatMap { (it as? JsonArray).orEmpty() }
+            ?.map { it.jsonPrimitive.content }.orEmpty()
+        // Swift ("…: Fatal error: message") and Objective-C ("… reason: '…'") messages, when present.
+        asi.firstNotNullOfOrNull { FATAL_ERROR.find(it)?.groupValues?.get(1) }?.let { return "Fatal error: $it".take(300) }
+        asi.firstNotNullOfOrNull { EXCEPTION_REASON.find(it)?.groupValues?.get(1) }?.let { return it.take(300) }
+
+        val frames = triggeredFrames(body)
+        val symbols = frames.map { it.second }
+        val what = when {
+            symbols.any { "_assertionFailure" in it || "fatalErrorMessage" in it || "swift_unexpectedError" in it } -> "Swift runtime failure"
+            symbols.any { "objc_exception_throw" in it } -> "Uncaught exception"
+            else -> listOfNotNull(type, signal?.let { "($it)" }).joinToString(" ").ifEmpty { "Crash" }
+        }
+        // The first frame in the app's own binary is usually the line to look at.
+        val where = frames.firstOrNull { (image, _) -> image.startsWith(app.executable) }?.second
+        return if (where != null) "$what in $where" else what
+    }
+
+    /** (image name, symbol) for each frame of the crashed thread. */
+    private fun triggeredFrames(body: JsonObject): List<Pair<String, String>> {
+        val images = (body["usedImages"] as? JsonArray)?.map { (it as? JsonObject)?.str("name") ?: "?" }.orEmpty()
+        val thread = (body["threads"] as? JsonArray)?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { it["triggered"]?.jsonPrimitive?.booleanOrNull == true } ?: return emptyList()
+        return (thread["frames"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty().map { f ->
+            val image = f["imageIndex"]?.jsonPrimitive?.intOrNull?.let { images.getOrNull(it) } ?: "?"
+            image to (f.str("symbol") ?: "?")
+        }
     }
 
     private fun triggeredThreadFrames(body: JsonObject): String {
@@ -357,5 +392,7 @@ class SimulatorAppSession(
         private val json = Json { ignoreUnknownKeys = true }
         // "2026-12-01 10:15:30.00 +0100"
         private val IPS_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SS Z")
+        private val FATAL_ERROR = Regex("Fatal error: (.+)")
+        private val EXCEPTION_REASON = Regex("reason: '(.+?)'")
     }
 }

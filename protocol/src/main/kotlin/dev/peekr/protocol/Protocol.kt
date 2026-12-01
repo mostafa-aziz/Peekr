@@ -68,6 +68,8 @@ object Methods {
     // network
     const val NETWORK_REQUEST = "request"
     const val NETWORK_RESPONSE = "response_received"
+    /** Desktop -> device: run a captured request again through the app's own OkHttpClient. */
+    const val NETWORK_REPLAY = "replay"
 
     // database
     const val DB_LIST = "list"

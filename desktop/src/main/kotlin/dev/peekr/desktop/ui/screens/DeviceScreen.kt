@@ -64,6 +64,17 @@ fun DeviceScreen(controls: DeviceControls?) {
     var state by remember { mutableStateOf<DeviceState?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var recording by remember { mutableStateOf(controls.isRecording) }
+    var url by remember { mutableStateOf("") }
+
+    /** Screenshots, recordings and deep links: report the result instead of re-reading settings. */
+    fun capture(action: DeviceControls.() -> String) = scope.launch {
+        runCatching { withContext(Dispatchers.IO) { controls.action() } }
+            .onSuccess { message = it; error = null }
+            .onFailure { error = it.message; message = null }
+        recording = controls.isRecording
+    }
 
     fun refresh() = scope.launch {
         runCatching { withContext(Dispatchers.IO) { controls.read() } }
@@ -92,9 +103,16 @@ fun DeviceScreen(controls: DeviceControls?) {
             )
             Spacer(Modifier.weight(1f))
             if (busy) Text("Applying…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SmallButton("Screenshot") { capture { "Saved ${screenshot().name} to your Desktop" } }
+            if (recording) {
+                SmallButton("● Stop & save recording") { capture { "Saved ${stopRecording().name} to your Desktop" } }
+            } else {
+                SmallButton("Record screen") { capture { startRecording(); "Recording… (Android stops after 3 minutes)" } }
+            }
             SmallButton("Refresh") { refresh() }
         }
         error?.let { ErrorText(it) }
+        message?.let { Text(it, color = PeekrPalette.success, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
         val s = state ?: run {
             EmptyState("Reading device settings…")
             return@Column
@@ -152,6 +170,13 @@ fun DeviceScreen(controls: DeviceControls?) {
                 SwitchRow("Wi-Fi", null, s.wifi, enabled = !busy) { apply { setWifi(it) } }
                 Divider()
                 SwitchRow("Mobile data", null, s.mobileData, enabled = !busy) { apply { setMobileData(it) } }
+            }
+
+            Section("Deep link") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactTextField(url, { url = it }, "myapp://path or https://…", Modifier.weight(1f), mono = true)
+                    SmallButton("Open", enabled = url.contains(':')) { capture { openUrl(url.trim()); "Opened $url" } }
+                }
             }
 
             Section("Developer") {
@@ -249,6 +274,7 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<SimulatorState?>(null) }
     var statusBar by remember { mutableStateOf(controls.statusBarOverridden) }
+    var recording by remember { mutableStateOf(controls.isRecording) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -277,6 +303,11 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
             Spacer(Modifier.weight(1f))
             if (busy) Text("Applying…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SmallButton("Screenshot to Desktop") { apply("Screenshot saved to your Desktop") { screenshot() } }
+            if (recording) {
+                SmallButton("● Stop & save recording") { apply("Recording saved to your Desktop") { stopRecording() }.invokeOnCompletion { recording = controls.isRecording } }
+            } else {
+                SmallButton("Record screen") { apply("Recording… press Stop to save it") { startRecording() }.invokeOnCompletion { recording = controls.isRecording } }
+            }
         }
         error?.let { ErrorText(it) }
         message?.let { Text(it, color = PeekrPalette.success, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
