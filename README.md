@@ -41,12 +41,44 @@ sample/       Demo app (OkHttp + Room) with a button per plugin
 
 ## Using it in an app
 
+The libraries are published to **GitHub Packages** (private). GitHub requires a token even to *read* packages.
+
+**1. Create a token.** Use a *classic* personal access token with the `read:packages` scope; fine-grained tokens don't work with the Maven registry. Put it in `~/.gradle/gradle.properties`, not in the project:
+
+```properties
+gpr.user=mostafa-aziz
+gpr.key=ghp_your_token_here
+```
+
+**2. Add the repository** in the app's `settings.gradle.kts`:
+
 ```kotlin
-dependencies {
-    debugImplementation(project(":peekr"))      // or the published artifact
-    releaseImplementation(project(":peekr-noop"))
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://maven.pkg.github.com/mostafa-aziz/Peekr")
+            credentials {
+                username = providers.gradleProperty("gpr.user").get()
+                password = providers.gradleProperty("gpr.key").get()
+            }
+            content { includeGroup("dev.peekr") }
+        }
+    }
 }
 ```
+
+**3. Add the dependencies:**
+
+```kotlin
+dependencies {
+    debugImplementation("dev.peekr:peekr:0.1.0")
+    releaseImplementation("dev.peekr:peekr-noop:0.1.0")
+}
+```
+
+On CI, set `gpr.user`/`gpr.key` with `-P` flags or the `ORG_GRADLE_PROJECT_gpr.user` / `ORG_GRADLE_PROJECT_gpr.key` environment variables.
 
 Peekr starts automatically through `androidx.startup`. For network capture, add the interceptor:
 
@@ -80,6 +112,19 @@ Then call `Peekr.start(this, PeekrConfig(...))` in `Application.onCreate`.
 The desktop app finds `adb` through `ANDROID_HOME`/`ANDROID_SDK_ROOT`, the default SDK location or `PATH`. It polls for devices every 2 seconds and connects to any app running the SDK. Several apps and devices can be connected at the same time.
 
 To build a standalone app (`desktop/build/compose/binaries/main/app/Peekr/`) or an installer (MSI/DMG/DEB), run `./gradlew :desktop:createDistributable` or `:desktop:packageDistributionForCurrentOS`. Packaging needs `jpackage`, which Android Studio's bundled JDK doesn't include. Gradle downloads a Temurin 21 JDK for this the first time.
+
+## CI and releases
+
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR. It runs the full build (compile, lint, unit tests), then `scripts/check-16kb.sh`, which fails if a sample APK contains any `.so` or fails `zipalign -P 16`. It also checks that release builds contain no Peekr code.
+- **Release** (`.github/workflows/release.yml`) runs when you push a tag:
+
+  ```bash
+  git tag v0.2.0 && git push origin v0.2.0
+  ```
+
+  It publishes `dev.peekr:peekr`, `peekr-noop` and `peekr-protocol` at that version to GitHub Packages. It also builds the desktop installers (MSI, DMG, DEB) and attaches them to a GitHub release. macOS installers need a major version above 0, so `0.x.y` ships as `1.x.y` on macOS only.
+
+To test publishing locally: `./gradlew publishToMavenLocal` (artifacts land in `~/.m2/repository/dev/peekr`).
 
 ## Tests that need a device
 

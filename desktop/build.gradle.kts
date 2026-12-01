@@ -38,7 +38,14 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Peekr"
-            packageVersion = "1.0.0"
+            // Installers need a plain MAJOR.MINOR.PATCH; macOS also requires MAJOR > 0, so 0.x ships as 1.x there.
+            val appVersion = project.version.toString().substringBefore('-')
+            packageVersion = appVersion
+            macOS {
+                packageVersion = appVersion.split('.').let { parts ->
+                    if (parts.firstOrNull() == "0") (listOf("1") + parts.drop(1)).joinToString(".") else appVersion
+                }
+            }
             description = "Desktop debugging companion for Android apps"
         }
     }

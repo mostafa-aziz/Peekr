@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    `maven-publish`
 }
 
 android {
@@ -14,6 +15,20 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    publishing {
+        singleVariant("release") { withSourcesJar() }
+    }
+}
+
+publishing {
+    publications {
+        create<MavenPublication>("release") {
+            artifactId = "peekr"
+            afterEvaluate { from(components["release"]) }
+            pom { name.set("Peekr"); description.set("Debug-only Android SDK for the Peekr desktop inspector") }
+        }
     }
 }
 
