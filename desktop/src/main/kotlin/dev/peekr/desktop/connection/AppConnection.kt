@@ -4,6 +4,9 @@ import dev.peekr.protocol.Envelope
 import dev.peekr.protocol.Hello
 import dev.peekr.protocol.LogEntry
 import dev.peekr.protocol.Methods
+import dev.peekr.protocol.MockRule
+import dev.peekr.protocol.MockRuleId
+import dev.peekr.protocol.MockRuleList
 import dev.peekr.protocol.NetworkRequest
 import dev.peekr.protocol.NetworkResponse
 import dev.peekr.protocol.PeekrProtocol
@@ -63,6 +66,12 @@ class AppConnection(
 
     private val _prefs = MutableStateFlow<List<PrefFile>>(emptyList())
     val prefs: StateFlow<List<PrefFile>> = _prefs.asStateFlow()
+
+    private val _mocks = MutableStateFlow<List<MockRule>>(emptyList())
+    val mocks: StateFlow<List<MockRule>> = _mocks.asStateFlow()
+
+    /** A rule pre-filled from a captured call ("Mock this"), waiting for the Mocks screen to open it. */
+    val mockDraft = MutableStateFlow<MockRule?>(null)
 
     // High-volume events are queued and flushed to the UI in batches.
     private val pendingLogs = ConcurrentLinkedQueue<LogEntry>()
@@ -179,6 +188,18 @@ class AppConnection(
 
     suspend fun refreshPrefs() {
         _prefs.value = call<PrefFileList>(Plugins.PREFERENCES, Methods.PREFS_LIST).files
+    }
+
+    suspend fun refreshMocks() {
+        _mocks.value = call<MockRuleList>(Plugins.MOCKS, Methods.MOCKS_LIST).rules
+    }
+
+    suspend fun saveMock(rule: MockRule) {
+        _mocks.value = call<MockRuleList>(Plugins.MOCKS, Methods.MOCKS_SAVE, PeekrProtocol.toPayload(rule)).rules
+    }
+
+    suspend fun deleteMock(id: String) {
+        _mocks.value = call<MockRuleList>(Plugins.MOCKS, Methods.MOCKS_DELETE, PeekrProtocol.toPayload(MockRuleId(id))).rules
     }
 
     fun clearLogs() {

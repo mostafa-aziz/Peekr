@@ -61,7 +61,50 @@ data class NetworkResponse(
     val bodySize: Long = 0,
     val bodyTruncated: Boolean = false,
     val error: String? = null,
+    /** Set when the response came from a [MockRule] instead of the network. */
+    val mockRuleId: String? = null,
 )
+
+// ---- mocks ----
+
+@Serializable
+enum class UrlMatch { CONTAINS, EXACT, REGEX }
+
+/**
+ * Serves a canned response for matching requests instead of hitting the network.
+ * The first enabled rule that matches wins.
+ */
+@Serializable
+data class MockRule(
+    val id: String,
+    val name: String = "",
+    val enabled: Boolean = true,
+    /** HTTP method to match, or null for any method. */
+    val method: String? = null,
+    val urlPattern: String,
+    val match: UrlMatch = UrlMatch.CONTAINS,
+    val statusCode: Int = 200,
+    val headers: List<HttpHeader> = listOf(HttpHeader("Content-Type", "application/json")),
+    val body: String = "",
+    val delayMs: Long = 0,
+) {
+    /** Shared by the device (to serve mocks) and the desktop (to preview matches). */
+    fun matches(requestMethod: String, url: String): Boolean {
+        if (!enabled || urlPattern.isBlank()) return false
+        if (method != null && !method.equals(requestMethod, ignoreCase = true)) return false
+        return when (match) {
+            UrlMatch.CONTAINS -> url.contains(urlPattern, ignoreCase = true)
+            UrlMatch.EXACT -> url == urlPattern
+            UrlMatch.REGEX -> runCatching { Regex(urlPattern).containsMatchIn(url) }.getOrDefault(false)
+        }
+    }
+}
+
+@Serializable
+data class MockRuleList(val rules: List<MockRule>)
+
+@Serializable
+data class MockRuleId(val id: String)
 
 // ---- database ----
 

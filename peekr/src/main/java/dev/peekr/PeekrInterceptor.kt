@@ -1,12 +1,17 @@
 package dev.peekr
 
+import android.util.Log
+import dev.peekr.protocol.MockRule
 import dev.peekr.protocol.NetworkRequest
 import dev.peekr.protocol.NetworkResponse
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import java.io.IOException
 import java.util.UUID
@@ -32,8 +37,11 @@ class PeekrInterceptor : Interceptor {
 
         runCatching { plugin.onRequest(captureRequest(id, startMs, request, maxBytes, plugin::redact)) }
 
+        val rule = Peekr.mocks?.match(request.method, request.url.toString())
+        val mocked = rule?.let { buildMockResponse(request, it) }
+
         val response = try {
-            chain.proceed(request)
+            mocked ?: chain.proceed(request)
         } catch (e: IOException) {
             plugin.onResponse(
                 NetworkResponse(
@@ -76,10 +84,56 @@ class PeekrInterceptor : Interceptor {
                     body = text,
                     bodySize = size,
                     bodyTruncated = truncated,
+                    mockRuleId = if (mocked != null) rule.id else null,
                 ),
             )
         }
         return response
+    }
+
+    /** A synthetic response for [rule]; null (go to the network) if the rule's headers are invalid. */
+    private fun buildMockResponse(request: Request, rule: MockRule): Response? {
+        val response = try {
+            val headers = Headers.Builder().apply { rule.headers.forEach { add(it.name.trim(), it.value.trim()) } }.build()
+            val now = System.currentTimeMillis()
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(rule.statusCode)
+                .message(reasonPhrase(rule.statusCode))
+                .headers(headers)
+                .body(rule.body.toResponseBody(headers["Content-Type"]?.toMediaTypeOrNull()))
+                .sentRequestAtMillis(now)
+                .receivedResponseAtMillis(now + rule.delayMs)
+                .build()
+        } catch (e: IllegalArgumentException) {
+            Log.w("Peekr", "Mock '${rule.name.ifBlank { rule.urlPattern }}' is invalid, using the network: ${e.message}")
+            return null
+        }
+        if (rule.delayMs > 0) Thread.sleep(rule.delayMs)
+        return response
+    }
+
+    private fun reasonPhrase(code: Int) = when (code) {
+        200 -> "OK"
+        201 -> "Created"
+        202 -> "Accepted"
+        204 -> "No Content"
+        301 -> "Moved Permanently"
+        302 -> "Found"
+        304 -> "Not Modified"
+        400 -> "Bad Request"
+        401 -> "Unauthorized"
+        403 -> "Forbidden"
+        404 -> "Not Found"
+        409 -> "Conflict"
+        422 -> "Unprocessable Entity"
+        429 -> "Too Many Requests"
+        500 -> "Internal Server Error"
+        502 -> "Bad Gateway"
+        503 -> "Service Unavailable"
+        504 -> "Gateway Timeout"
+        else -> "Mocked"
     }
 
     private fun captureRequest(

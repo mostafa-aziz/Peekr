@@ -7,6 +7,7 @@ import dev.peekr.core.PeekrServer
 import dev.peekr.plugins.CrashesPlugin
 import dev.peekr.plugins.DatabasePlugin
 import dev.peekr.plugins.LogsPlugin
+import dev.peekr.plugins.MocksPlugin
 import dev.peekr.plugins.NetworkPlugin
 import dev.peekr.plugins.PreferencesPlugin
 import dev.peekr.protocol.PeekrProtocol
@@ -37,6 +38,10 @@ object Peekr {
     internal var network: NetworkPlugin? = null
         private set
 
+    @Volatile
+    internal var mocks: MocksPlugin? = null
+        private set
+
     internal var config: PeekrConfig = PeekrConfig()
         private set
 
@@ -51,9 +56,11 @@ object Peekr {
         this.config = config
 
         val networkPlugin = NetworkPlugin(config)
+        val mocksPlugin = MocksPlugin(app)
         val plugins = listOf(
             LogsPlugin(config),
             networkPlugin,
+            mocksPlugin,
             DatabasePlugin(app),
             PreferencesPlugin(app),
             CrashesPlugin(app),
@@ -61,6 +68,7 @@ object Peekr {
         try {
             server = PeekrServer.start(app, config.port, plugins)
             network = networkPlugin
+            mocks = mocksPlugin
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to start Peekr", t)
         }
@@ -72,6 +80,7 @@ object Peekr {
         server?.shutdown()
         server = null
         network = null
+        mocks = null
     }
 }
 

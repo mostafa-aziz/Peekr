@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SwapVert
@@ -51,12 +52,14 @@ import dev.peekr.desktop.ui.screens.CrashesScreen
 import dev.peekr.desktop.ui.screens.DatabaseScreen
 import dev.peekr.desktop.ui.screens.DeviceScreen
 import dev.peekr.desktop.ui.screens.LogsScreen
+import dev.peekr.desktop.ui.screens.MocksScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen
 import dev.peekr.desktop.ui.screens.PreferencesScreen
 
 enum class Screen(val label: String, val icon: ImageVector, val deviceLevel: Boolean = false) {
     Logs("Logs", Icons.Outlined.Terminal),
     Network("Network", Icons.Outlined.SwapVert),
+    Mocks("Mocks", Icons.Outlined.DataObject),
     Database("Database", Icons.Outlined.Storage),
     Preferences("Preferences", Icons.Outlined.Tune),
     Crashes("Crashes", Icons.Outlined.BugReport),
@@ -99,7 +102,11 @@ fun App(manager: DeviceManager) {
                     key(selected) {
                         when (screen) {
                             Screen.Logs -> LogsScreen(selected)
-                            Screen.Network -> NetworkScreen(selected)
+                            Screen.Network -> NetworkScreen(selected) { draft ->
+                                selected.mockDraft.value = draft
+                                screen = Screen.Mocks
+                            }
+                            Screen.Mocks -> MocksScreen(selected)
                             Screen.Database -> DatabaseScreen(selected)
                             Screen.Preferences -> PreferencesScreen(selected)
                             Screen.Crashes -> CrashesScreen(selected)

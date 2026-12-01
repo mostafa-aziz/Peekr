@@ -86,18 +86,20 @@ class ScreenshotTest {
         // Sidebar items (at density 1): Logs y=224, then every 42px.
         fun sidebar(index: Int) = Step.Click(60f, 224f + index * 42f)
 
+        // Sidebar order: Logs, Network, Mocks, Database, Preferences, Crashes | Device toggles.
         val CLICKS = listOf(
-            Step.Shot("1-logs"),
-            sidebar(1), Step.Shot("2-network"),
-            Step.Click(500f, 80f), Step.Shot("3-network-detail"),
-            Step.Click(500f, 210f), // third row (the POST in the sample flow)
-            Step.Click(955f, 82f), Step.Shot("4-network-request"),
-            Step.Click(1035f, 82f), Step.Shot("5-network-response"),
-            sidebar(2), Step.Shot("6-database"),
-            Step.Click(300f, 142f), Step.Shot("7-database-table"), // first (user) table
-            sidebar(3), Step.Shot("8-preferences"),
-            sidebar(4), Step.Shot("9-crashes"),
-            Step.Click(60f, 473f), Step.Shot("10-device-toggles"), // under the "Device" section label
+            Step.Shot("01-logs"),
+            sidebar(1), Step.Shot("02-network"),
+            Step.Click(500f, 80f), Step.Shot("03-network-detail"),
+            Step.Click(955f, 82f), Step.Shot("04-network-request"),
+            Step.Click(1035f, 82f), Step.Shot("05-network-response"),
+            Step.Click(1340f, 82f), Step.Shot("06-mock-from-network"), // "Mock this" opens the Mocks editor
+            sidebar(2), Step.Shot("07-mocks"),
+            sidebar(3), Step.Shot("08-database"),
+            Step.Click(300f, 142f), Step.Shot("09-database-table"), // first (user) table
+            sidebar(4), Step.Shot("10-preferences"),
+            sidebar(5), Step.Shot("11-crashes"),
+            Step.Click(60f, 515f), Step.Shot("12-device-toggles"), // under the "Device" section label
         )
     }
 }

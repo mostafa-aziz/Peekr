@@ -12,6 +12,7 @@ A desktop debugging companion for Android apps, built as a lightweight replaceme
 |---|---|
 | **Logs** | Streams the app's own logcat output (`Log.*`, Timber, system messages for your process). You can filter by level and text. |
 | **Network** | Shows OkHttp requests and responses: headers, pretty-printed JSON bodies, timing and size. Sensitive headers are redacted. |
+| **Mocks** | Serves canned responses (status, headers, JSON body, optional delay) instead of calling the network. Rules match on method plus URL (contains, exact or regex). "Mock this" on any captured request pre-fills a rule, and mocked calls are tagged **MOCK** in Network. Rules are stored on the device and survive restarts. |
 | **Database** | Browses every SQLite/Room database, has a table viewer and a SQL console (reads and writes). |
 | **Preferences** | Shows a live view of all SharedPreferences files. You can edit, add and delete keys. |
 | **Crashes** | Records Java/Kotlin crashes (after chaining to existing handlers like Crashlytics). On API 30+ it also records ANRs and native crashes from `ApplicationExitInfo`. |
@@ -87,6 +88,9 @@ Both tests are skipped unless you opt in. Both need a device or emulator running
 ```bash
 # Calls every plugin the way the desktop app does and prints what comes back
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*EndToEndTest*'
+
+# Creates a mock, checks the sample app receives it, that it survives a restart, and that deleting it restores the real API
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*MocksEndToEndTest*'
 
 # Flips every device toggle, checks the device reports it, then restores the original (USB/emulator only)
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*DeviceControlsTest*'

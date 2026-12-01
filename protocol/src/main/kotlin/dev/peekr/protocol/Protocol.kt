@@ -55,6 +55,7 @@ object Plugins {
     const val DATABASE = "database"
     const val PREFERENCES = "preferences"
     const val CRASHES = "crashes"
+    const val MOCKS = "mocks"
 }
 
 object Methods {
@@ -80,4 +81,9 @@ object Methods {
     // crashes
     const val CRASHES_LIST = "list"
     const val CRASHES_CLEAR = "clear"
+
+    // mocks (each returns the full MockRuleList)
+    const val MOCKS_LIST = "list"
+    const val MOCKS_SAVE = "save"
+    const val MOCKS_DELETE = "delete"
 }

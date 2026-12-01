@@ -1,6 +1,8 @@
 package dev.peekr.desktop.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +43,9 @@ import dev.peekr.desktop.ui.SectionLabel
 import dev.peekr.desktop.ui.SmallButton
 import dev.peekr.desktop.ui.SplitPane
 import dev.peekr.desktop.ui.Toolbar
+import dev.peekr.desktop.ui.WithTooltip
+import dev.peekr.protocol.MockRule
+import dev.peekr.protocol.UrlMatch
 import dev.peekr.desktop.ui.formatBytes
 import dev.peekr.desktop.ui.formatDateTime
 import dev.peekr.desktop.ui.formatTime
@@ -48,8 +53,24 @@ import dev.peekr.desktop.ui.prettyPrintIfJson
 import dev.peekr.protocol.HttpHeader
 import java.net.URI
 
+/** A mock pre-filled from a real call: same method, exact URL, captured status, headers' content type and body. */
+private fun mockFrom(call: NetworkCall): MockRule {
+    val response = call.response
+    val uri = runCatching { URI(call.request.url) }.getOrNull()
+    val contentType = response?.headers?.firstOrNull { it.name.equals("Content-Type", true) }?.value ?: "application/json"
+    return newMockRule().copy(
+        name = "${call.request.method} ${uri?.rawPath ?: call.request.url}",
+        method = call.request.method,
+        urlPattern = call.request.url,
+        match = UrlMatch.EXACT,
+        statusCode = response?.code ?: 200,
+        headers = listOf(HttpHeader("Content-Type", contentType)),
+        body = response?.body?.takeUnless { it.startsWith("<binary") }?.let(::prettyPrintIfJson).orEmpty(),
+    )
+}
+
 @Composable
-fun NetworkScreen(conn: AppConnection) {
+fun NetworkScreen(conn: AppConnection, onMock: (MockRule) -> Unit) {
     val calls by conn.network.collectAsState()
     var query by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -84,7 +105,7 @@ fun NetworkScreen(conn: AppConnection) {
                 }
             },
             right = {
-                if (selected == null) EmptyState("Select a request") else CallDetail(selected)
+                if (selected == null) EmptyState("Select a request") else CallDetail(selected) { onMock(mockFrom(selected)) }
             },
         )
     }
@@ -110,6 +131,17 @@ private fun CallRow(call: NetworkCall, selected: Boolean, onClick: () -> Unit) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(statusText, fontFamily = Mono, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.width(44.dp))
             Text(call.request.method, fontFamily = Mono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(64.dp))
+            if (response?.mockRuleId != null) {
+                Text(
+                    "MOCK",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = PeekrPalette.warning,
+                    modifier = Modifier.padding(end = 8.dp)
+                        .border(1.dp, PeekrPalette.warning, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
             Column(Modifier.weight(1f)) {
                 Text(
                     (uri?.rawPath ?: call.request.url).ifEmpty { "/" } + (uri?.rawQuery?.let { "?$it" } ?: ""),
@@ -133,16 +165,24 @@ private fun CallRow(call: NetworkCall, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CallDetail(call: NetworkCall) {
+private fun CallDetail(call: NetworkCall, onMock: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     val request = call.request
     val response = call.response
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Pill("Overview", tab == 0) { tab = 0 }
             Pill("Request", tab == 1) { tab = 1 }
             Pill("Response", tab == 2) { tab = 2 }
+            Spacer(Modifier.weight(1f))
+            WithTooltip("Create a mock pre-filled with this response") {
+                SmallButton("Mock this", onClick = onMock)
+            }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         SelectionContainer {
@@ -154,6 +194,7 @@ private fun CallDetail(call: NetworkCall) {
                                 "URL" to request.url,
                                 "Method" to request.method,
                                 "Status" to (response?.error ?: response?.let { "${it.code} ${it.message.orEmpty()}" } ?: "Pending"),
+                                response?.mockRuleId?.let { "Served by" to "Peekr mock (no network call made)" },
                                 response?.protocol?.let { "Protocol" to it },
                                 "Started" to formatDateTime(request.timestamp),
                                 response?.let { "Duration" to "${it.durationMs} ms" },
