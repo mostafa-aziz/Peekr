@@ -1,0 +1,211 @@
+package dev.peekr.desktop.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.peekr.desktop.connection.AppConnection
+import dev.peekr.desktop.connection.NetworkCall
+import dev.peekr.desktop.ui.EmptyState
+import dev.peekr.desktop.ui.Mono
+import dev.peekr.desktop.ui.PeekrPalette
+import dev.peekr.desktop.ui.Pill
+import dev.peekr.desktop.ui.SearchField
+import dev.peekr.desktop.ui.SectionLabel
+import dev.peekr.desktop.ui.SmallButton
+import dev.peekr.desktop.ui.SplitPane
+import dev.peekr.desktop.ui.Toolbar
+import dev.peekr.desktop.ui.formatBytes
+import dev.peekr.desktop.ui.formatDateTime
+import dev.peekr.desktop.ui.formatTime
+import dev.peekr.desktop.ui.prettyPrintIfJson
+import dev.peekr.protocol.HttpHeader
+import java.net.URI
+
+@Composable
+fun NetworkScreen(conn: AppConnection) {
+    val calls by conn.network.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+
+    val filtered = remember(calls, query) {
+        calls.filter { query.isBlank() || it.request.url.contains(query, true) || it.request.method.contains(query, true) }
+            .asReversed()
+    }
+    val selected = calls.firstOrNull { it.request.id == selectedId }
+
+    Column(Modifier.fillMaxSize()) {
+        Toolbar {
+            SearchField(query, { query = it }, "Filter by URL or method", Modifier.width(360.dp))
+            Spacer(Modifier.weight(1f))
+            Text("${filtered.size} requests", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SmallButton("Clear") {
+                conn.clearNetwork()
+                selectedId = null
+            }
+        }
+        if (calls.isEmpty()) {
+            EmptyState("No requests yet", "Add PeekrInterceptor() to your OkHttpClient to capture traffic.")
+            return@Column
+        }
+        SplitPane(
+            leftWidthFraction = 0.5f,
+            left = {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(filtered, key = { it.request.id }) { call ->
+                        CallRow(call, call.request.id == selectedId) { selectedId = call.request.id }
+                    }
+                }
+            },
+            right = {
+                if (selected == null) EmptyState("Select a request") else CallDetail(selected)
+            },
+        )
+    }
+}
+
+@Composable
+private fun CallRow(call: NetworkCall, selected: Boolean, onClick: () -> Unit) {
+    val response = call.response
+    val uri = runCatching { URI(call.request.url) }.getOrNull()
+    val statusText = when {
+        response == null -> "…"
+        response.error != null -> "ERR"
+        else -> response.code.toString()
+    }
+    val statusColor = if (response?.error != null) PeekrPalette.danger else PeekrPalette.status(response?.code)
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(if (selected) PeekrPalette.selection else Color.Transparent)
+            .clickable(onClick = onClick),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(statusText, fontFamily = Mono, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.width(44.dp))
+            Text(call.request.method, fontFamily = Mono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(64.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    (uri?.rawPath ?: call.request.url).ifEmpty { "/" } + (uri?.rawQuery?.let { "?$it" } ?: ""),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(uri?.host ?: "", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(90.dp)) {
+                Text(response?.let { "${it.durationMs} ms" } ?: "pending", fontSize = 12.sp, fontFamily = Mono)
+                Text(
+                    response?.let { formatBytes(it.bodySize) } ?: formatTime(call.request.timestamp),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+@Composable
+private fun CallDetail(call: NetworkCall) {
+    var tab by remember { mutableStateOf(0) }
+    val request = call.request
+    val response = call.response
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            Pill("Overview", tab == 0) { tab = 0 }
+            Pill("Request", tab == 1) { tab = 1 }
+            Pill("Response", tab == 2) { tab = 2 }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        SelectionContainer {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                when (tab) {
+                    0 -> {
+                        KeyValues(
+                            listOfNotNull(
+                                "URL" to request.url,
+                                "Method" to request.method,
+                                "Status" to (response?.error ?: response?.let { "${it.code} ${it.message.orEmpty()}" } ?: "Pending"),
+                                response?.protocol?.let { "Protocol" to it },
+                                "Started" to formatDateTime(request.timestamp),
+                                response?.let { "Duration" to "${it.durationMs} ms" },
+                                "Request size" to formatBytes(request.bodySize),
+                                response?.let { "Response size" to formatBytes(it.bodySize) },
+                            ),
+                        )
+                    }
+                    1 -> {
+                        Headers(request.headers)
+                        Body(request.body, request.bodyTruncated)
+                    }
+                    else -> if (response == null) {
+                        Text("Waiting for response…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        if (response.error != null) {
+                            Text(response.error!!, color = PeekrPalette.danger, fontFamily = Mono, fontSize = 13.sp)
+                        }
+                        Headers(response.headers)
+                        Body(response.body, response.bodyTruncated)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyValues(items: List<Pair<String, String>>) {
+    items.forEach { (k, v) ->
+        Row(Modifier.padding(vertical = 3.dp)) {
+            Text(k, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(130.dp))
+            Text(v, fontSize = 13.sp, fontFamily = Mono, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun Headers(headers: List<HttpHeader>) {
+    SectionLabel("Headers", Modifier.padding(bottom = 6.dp))
+    if (headers.isEmpty()) Text("None", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    KeyValues(headers.map { it.name to it.value })
+}
+
+@Composable
+private fun Body(body: String?, truncated: Boolean) {
+    SectionLabel("Body" + if (truncated) " (truncated)" else "", Modifier.padding(top = 18.dp, bottom = 6.dp))
+    val text = remember(body) { body?.let(::prettyPrintIfJson) }
+    Text(
+        text ?: "Empty",
+        fontFamily = Mono,
+        fontSize = 12.sp,
+        color = if (text == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+    )
+}

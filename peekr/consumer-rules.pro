@@ -1,0 +1,3 @@
+-keep class dev.peekr.** { *; }
+-keep class org.java_websocket.** { *; }
+-dontwarn org.slf4j.**
