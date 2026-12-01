@@ -49,11 +49,12 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 | Plugin | What it does | Without the SDK |
 |---|---|---|
 | **Logs** | Streams the app's logcat output (`Log.*`, Timber and system messages for your process), with level and text filters. | ✅ |
-| **Network** | Shows OkHttp requests and responses: headers, pretty-printed JSON bodies, timing and size. Sensitive headers are redacted. | ❌ needs the SDK |
+| **Network** | Shows OkHttp requests and responses: headers, pretty-printed JSON bodies, timing and size. Sensitive headers are redacted. **Replay** a request through the app, **copy it as cURL**, and search inside bodies. | ❌ needs the SDK |
 | **Mocks** | Serves canned responses (status, headers, JSON body, optional delay) instead of calling the network. Rules match on method plus URL (contains, exact or regex). **Mock this** on any captured request pre-fills a rule, and mocked calls are tagged **MOCK**. Rules are stored on the device and survive restarts. | ❌ needs the SDK |
 | **Database** | Browses every SQLite/Room database, with a table viewer and a SQL console for reads and writes. | ✅ read-only |
 | **Preferences** | Shows a live view of all SharedPreferences files, where you can edit, add and delete keys. | ✅ edits restart the app |
 | **Crashes** | Records Java/Kotlin crashes, passing them on to existing handlers like Crashlytics. On API 30+ it also records ANRs and native crashes. | ✅ |
+| **App controls** | Restart, stop or clear the app's data, and grant or revoke its runtime permissions. | ✅ |
 
 Without the SDK, Peekr inspects any *debuggable* app (anything you run from Android Studio) over adb. It's listed in the sidebar with an **adb** tag. Release builds from the Play Store aren't debuggable, so Peekr can't see them.
 
@@ -64,6 +65,7 @@ Without the SDK, Peekr inspects any *debuggable* app (anything you run from Andr
 | Appearance | Dark theme, font size (0.85×–2×), bold text (API 31+), display size |
 | Connectivity | Airplane mode, Wi-Fi, mobile data |
 | Developer | Animation speed (off–5×), show layout bounds, show taps |
+| Capture | Screenshots and screen recordings saved to your Desktop; open deep links |
 
 Font *family* can't be changed over adb on stock Android, because it's a manufacturer setting. Over wireless adb, turning off Wi-Fi or turning on airplane mode will disconnect Peekr.
 
@@ -76,10 +78,11 @@ On a Mac with Xcode, Peekr finds every booted iOS Simulator and lists the apps i
 | Logs | ✅ the app's unified log (`Logger`, `os_log`, `NSLog`; Swift's `print()` doesn't go there) |
 | Database | ✅ every SQLite file in the app's data folder (Core Data, SwiftData, GRDB), read **and** write |
 | Preferences | ✅ `UserDefaults`, edited live; arrays, dictionaries and dates are shown read-only |
-| Crashes | ✅ the crash reports macOS writes for Simulator apps, with the crashed thread's stack |
+| Crashes | ✅ the crash reports macOS writes for Simulator apps, titled with what happened and where (e.g. "Swift runtime failure in Sample.crash()") |
+| App controls | ✅ restart, stop, clear data; grant, revoke or reset privacy permissions |
 | Network / Mocks | ❌ not yet |
 
-The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location, deep links, screenshots to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
+The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location, deep links, screenshots and screen recordings to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
 
 There's a sample app in [`ios-sample/`](ios-sample): run `brew install xcodegen && xcodegen generate` there, then open `PeekrSampleIOS.xcodeproj`.
 
@@ -173,6 +176,7 @@ PEEKR_E2E=1 ./gradlew :desktop:test --tests '*EndToEndTest*'         # every plu
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*MocksEndToEndTest*'    # mock served, persists, removable
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*DeviceControlsTest*'   # flips every toggle, then restores it (USB/emulator only)
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AdbOnlyModeTest*'      # logs, DB, prefs and crashes without the SDK; discovery
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AppControlsTest*'      # restart, permissions, clear data, capture, deep links, replay
 PEEKR_SCREENSHOTS=build/shots ./gradlew :desktop:test --tests '*ScreenshotTest*'   # renders every screen to PNGs
 ```
 
