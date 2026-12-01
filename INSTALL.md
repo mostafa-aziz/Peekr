@@ -93,7 +93,7 @@ cd Peekr
 
 Tap the sample's buttons to see each screen light up.
 
-**Your own app:** add the SDK as described in the [README](README.md#using-it-in-an-app). It's two dependency lines plus `PeekrInterceptor()` on your `OkHttpClient`. The **Device toggles** screen works with any app, no SDK needed.
+**Your own app:** add the SDK as described in the [README](README.md#adding-peekr-to-your-app). It's two dependency lines plus `PeekrInterceptor()` on your `OkHttpClient`. The **Device toggles** screen works with any app, no SDK needed.
 
 ---
 
