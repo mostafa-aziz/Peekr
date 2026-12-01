@@ -95,12 +95,17 @@ class SimulatorAppSession(
                     }
                 }
             }
-            // Recent history first, then follow live. The predicate matches the app's process by
-            // name, so the stream keeps working when the app restarts.
+            // Follow live straight away, and load the last few minutes alongside: reading history can
+            // take a while on a slow Mac, and anything the app logged meanwhile would otherwise be
+            // missed. The predicate matches the app's process by name, so restarts keep streaming.
             val predicate = "process == \"${app.executable}\""
-            runCatching {
-                simctl.run("spawn", simulator.udid, "log", "show", "--style", "ndjson", "--info", "--debug", "--last", "5m", "--predicate", predicate, timeoutSeconds = 60)
-                    .lineSequence().mapNotNull(::parseLogLine).forEach(pendingLogs::add)
+            launch {
+                val history = runCatching {
+                    simctl.run("spawn", simulator.udid, "log", "show", "--style", "ndjson", "--info", "--debug", "--last", "5m", "--predicate", predicate, timeoutSeconds = 120)
+                        .lineSequence().mapNotNull(::parseLogLine).toList()
+                }.getOrDefault(emptyList())
+                // Merge in time order ("MM-dd HH:mm:ss.SSS" sorts as text); lines seen by both are kept once.
+                if (history.isNotEmpty()) _logs.update { live -> (history + live).distinct().sortedBy { it.time }.takeLast(MAX_LOGS) }
             }
             while (isActive) {
                 val process = simctl.start("spawn", simulator.udid, "log", "stream", "--style", "ndjson", "--level", "debug", "--predicate", predicate)
