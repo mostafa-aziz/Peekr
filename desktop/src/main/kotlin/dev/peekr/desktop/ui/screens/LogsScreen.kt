@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.peekr.desktop.connection.AppConnection
+import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.Mono
 import dev.peekr.desktop.ui.PeekrPalette
@@ -38,7 +38,7 @@ import dev.peekr.protocol.LogEntry
 import dev.peekr.protocol.LogLevel
 
 @Composable
-fun LogsScreen(conn: AppConnection) {
+fun LogsScreen(conn: AppTarget) {
     val logs by conn.logs.collectAsState()
     var query by remember { mutableStateOf("") }
     var minLevel by remember { mutableStateOf(LogLevel.VERBOSE) }

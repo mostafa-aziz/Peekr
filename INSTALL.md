@@ -79,21 +79,17 @@ Download the `.deb` (Debian/Ubuntu) or the `.tar.gz` from the [latest release](h
 
 ## Trying it out
 
-**Quickest: the sample app.** You need [Git](https://git-scm.com/) and a JDK; Android Studio includes one.
+**With your own app (no setup):** run a debug build from Android Studio on an emulator or phone, and open Peekr. Your app appears in the sidebar with an **adb** tag within a few seconds. You get logs, crashes, databases, preferences and device toggles straight away, with no code changes.
+
+**For network inspection and mocks:** add the Peekr SDK to your app. It's two dependency lines and `PeekrInterceptor()` on your `OkHttpClient`; see the [README](README.md#adding-the-sdk-to-your-app-optional).
+
+**With the sample app:** it has a button for every feature. You need [Git](https://git-scm.com/) and a JDK; Android Studio includes one.
 
 ```bash
 git clone https://github.com/mostafa-aziz/Peekr.git
 cd Peekr
 ./gradlew :sample:installDebug      # on Windows: .\gradlew :sample:installDebug
 ```
-
-1. Start an emulator, or plug in a phone with **USB debugging** turned on.
-2. Open **Peekr Sample** on the device.
-3. It shows up in Peekr within a couple of seconds.
-
-Tap the sample's buttons to see each screen light up.
-
-**Your own app:** add the SDK as described in the [README](README.md#adding-peekr-to-your-app). It's two dependency lines plus `PeekrInterceptor()` on your `OkHttpClient`. The **Device toggles** screen works with any app, no SDK needed.
 
 ---
 
@@ -103,7 +99,8 @@ Tap the sample's buttons to see each screen light up.
 |---|---|
 | Peekr says **"No devices connected"** | Check that `adb devices` lists your device. On a phone, accept the "Allow USB debugging?" prompt. |
 | Peekr says **"adb not found"** | Install Platform-Tools and put them on your `PATH` (see [above](#youll-also-need-adb)). |
-| The device is listed but **no app appears** | The app must be a **debug** build that includes the Peekr SDK, and it must be open. Peekr retries every 2 seconds. |
+| The device is listed but **no app appears** | The app must be a **debug** build (Play Store builds aren't debuggable), and it must be running. Peekr checks every 2 seconds. |
+| **Network** or **Mocks** says it needs the SDK | Those need code inside the app. Add the SDK as described in the [README](README.md#adding-the-sdk-to-your-app-optional). |
 | Windows: **"publisher certificate could not be verified"** | Run the PowerShell command again and click **Yes** on the admin prompt; that step installs the certificate. |
 | macOS: **"Peekr is damaged and can't be opened"** | That's Gatekeeper reacting to an unsigned download. Use the Terminal command, or run `xattr -dr com.apple.quarantine /Applications/Peekr.app`. |
 | You installed an old **0.1.x** `.msi` | Uninstall it first (Settings → Apps). Newer versions use a different, self-updating format. |

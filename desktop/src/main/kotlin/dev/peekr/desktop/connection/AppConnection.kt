@@ -1,6 +1,11 @@
 package dev.peekr.desktop.connection
 
+import dev.peekr.protocol.CrashList
+import dev.peekr.protocol.DatabaseList
 import dev.peekr.protocol.Envelope
+import dev.peekr.protocol.PrefEdit
+import dev.peekr.protocol.QueryRequest
+import dev.peekr.protocol.QueryResult
 import dev.peekr.protocol.Hello
 import dev.peekr.protocol.LogEntry
 import dev.peekr.protocol.Methods
@@ -41,15 +46,15 @@ data class NetworkCall(val request: NetworkRequest, val response: NetworkRespons
 
 class PeekrRequestException(message: String) : Exception(message)
 
-/** One WebSocket connection to one app process on one device. */
+/** One WebSocket connection to one app process (with the Peekr SDK) on one device. */
 class AppConnection(
-    val key: String,
-    val serial: String,
+    override val key: String,
+    override val serial: String,
     val devicePort: Int,
     val localPort: Int,
     private val client: OkHttpClient,
     private val scope: CoroutineScope,
-) {
+) : AppTarget {
     enum class Status { CONNECTING, CONNECTED, DISCONNECTED }
 
     private val _status = MutableStateFlow(Status.CONNECTING)
@@ -58,14 +63,23 @@ class AppConnection(
     private val _hello = MutableStateFlow<Hello?>(null)
     val hello: StateFlow<Hello?> = _hello.asStateFlow()
 
+    override val packageName: String get() = _hello.value?.packageName.orEmpty()
+    override val hasSdk = true
+    private val _title = MutableStateFlow("Connecting…")
+    override val title: StateFlow<String> = _title.asStateFlow()
+    private val _subtitle = MutableStateFlow(serial)
+    override val subtitle: StateFlow<String> = _subtitle.asStateFlow()
+    private val _alive = MutableStateFlow(false)
+    override val isAlive: StateFlow<Boolean> = _alive.asStateFlow()
+
     private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())
-    val logs: StateFlow<List<LogEntry>> = _logs.asStateFlow()
+    override val logs: StateFlow<List<LogEntry>> = _logs.asStateFlow()
 
     private val _network = MutableStateFlow<List<NetworkCall>>(emptyList())
     val network: StateFlow<List<NetworkCall>> = _network.asStateFlow()
 
     private val _prefs = MutableStateFlow<List<PrefFile>>(emptyList())
-    val prefs: StateFlow<List<PrefFile>> = _prefs.asStateFlow()
+    override val prefs: StateFlow<List<PrefFile>> = _prefs.asStateFlow()
 
     private val _mocks = MutableStateFlow<List<MockRule>>(emptyList())
     val mocks: StateFlow<List<MockRule>> = _mocks.asStateFlow()
@@ -122,8 +136,12 @@ class AppConnection(
         }
         when (envelope.plugin) {
             Plugins.CORE -> if (envelope.method == Methods.HELLO) {
-                _hello.value = PeekrProtocol.fromPayload(envelope.payload)
+                val hello = PeekrProtocol.fromPayload<Hello>(envelope.payload)
+                _hello.value = hello
+                _title.value = hello.appName
+                _subtitle.value = "${hello.deviceModel} · API ${hello.sdkInt}"
                 _status.value = Status.CONNECTED
+                _alive.value = true
             }
 
             Plugins.LOGS -> if (envelope.method == Methods.LOG_ENTRY) {
@@ -186,8 +204,27 @@ class AppConnection(
     suspend inline fun <reified T> call(plugin: String, method: String, payload: JsonElement = JsonNull): T =
         PeekrProtocol.fromPayload(request(plugin, method, payload))
 
-    suspend fun refreshPrefs() {
+    override suspend fun refreshPrefs() {
         _prefs.value = call<PrefFileList>(Plugins.PREFERENCES, Methods.PREFS_LIST).files
+    }
+
+    override suspend fun editPref(edit: PrefEdit) {
+        request(Plugins.PREFERENCES, Methods.PREFS_EDIT, PeekrProtocol.toPayload(edit))
+    }
+
+    override val prefEditNote: String? = null
+
+    override suspend fun listDatabases(): DatabaseList = call(Plugins.DATABASE, Methods.DB_LIST)
+
+    override suspend fun query(database: String, sql: String): QueryResult =
+        call(Plugins.DATABASE, Methods.DB_QUERY, PeekrProtocol.toPayload(QueryRequest(database, sql)))
+
+    override val canWriteDatabase = true
+
+    override suspend fun listCrashes(): CrashList = call(Plugins.CRASHES, Methods.CRASHES_LIST)
+
+    override suspend fun clearCrashes() {
+        request(Plugins.CRASHES, Methods.CRASHES_CLEAR)
     }
 
     suspend fun refreshMocks() {
@@ -202,7 +239,7 @@ class AppConnection(
         _mocks.value = call<MockRuleList>(Plugins.MOCKS, Methods.MOCKS_DELETE, PeekrProtocol.toPayload(MockRuleId(id))).rules
     }
 
-    fun clearLogs() {
+    override fun clearLogs() {
         pendingLogs.clear()
         _logs.value = emptyList()
     }
@@ -214,13 +251,14 @@ class AppConnection(
 
     private fun markDisconnected() {
         _status.value = Status.DISCONNECTED
+        _alive.value = false
         pending.values.forEach { it.completeExceptionally(PeekrRequestException("Disconnected")) }
         pending.clear()
         flushJob?.cancel()
         flush()
     }
 
-    fun close() {
+    override fun close() {
         socket?.close(1000, null)
         socket = null
         markDisconnected()

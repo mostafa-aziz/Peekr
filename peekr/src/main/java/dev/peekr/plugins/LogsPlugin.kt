@@ -6,7 +6,7 @@ import dev.peekr.core.PeekrPlugin
 import dev.peekr.core.PluginHost
 import dev.peekr.core.RingBuffer
 import dev.peekr.protocol.LogEntry
-import dev.peekr.protocol.LogLevel
+import dev.peekr.protocol.Logcat
 import dev.peekr.protocol.Methods
 import dev.peekr.protocol.PeekrProtocol
 import dev.peekr.protocol.Plugins
@@ -61,27 +61,6 @@ internal class LogsPlugin(private val config: PeekrConfig) : PeekrPlugin {
     companion object {
         private const val BUFFER_SIZE = 5_000
 
-        // "12-01 10:15:30.123  1234  1250 D MyTag   : message"
-        private val THREADTIME = Regex("""^(\d\d-\d\d \d\d:\d\d:\d\d\.\d+)\s+(\d+)\s+(\d+)\s+([VDIWEFA])\s+(.*?)\s*: (.*)$""")
-
-        fun parse(line: String): LogEntry? {
-            val m = THREADTIME.find(line) ?: return null
-            val (time, pid, tid, level, tag, message) = m.destructured
-            return LogEntry(
-                time = time,
-                level = when (level) {
-                    "V" -> LogLevel.VERBOSE
-                    "D" -> LogLevel.DEBUG
-                    "I" -> LogLevel.INFO
-                    "W" -> LogLevel.WARN
-                    "E" -> LogLevel.ERROR
-                    else -> LogLevel.ASSERT
-                },
-                tag = tag,
-                message = message,
-                pid = pid.toInt(),
-                tid = tid.toInt(),
-            )
-        }
+        fun parse(line: String): LogEntry? = Logcat.parseThreadtime(line)
     }
 }

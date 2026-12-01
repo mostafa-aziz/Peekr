@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.peekr.desktop.connection.AppConnection
 import dev.peekr.desktop.connection.DeviceControls
 import dev.peekr.desktop.connection.DeviceState
 import dev.peekr.desktop.ui.EmptyState
@@ -52,8 +51,7 @@ private val DISPLAY_SIZES = listOf("Small" to 0.85f, "Default" to 1f, "Large" to
 private val ANIMATION_SCALES = listOf("Off" to 0f, "0.5×" to 0.5f, "1×" to 1f, "2×" to 2f, "5× (slow)" to 5f)
 
 @Composable
-fun DeviceScreen(conn: AppConnection, controls: DeviceControls?) {
-    val hello by conn.hello.collectAsState()
+fun DeviceScreen(controls: DeviceControls?) {
     if (controls == null) {
         EmptyState("adb not available", "Device toggles run through adb. Set ANDROID_HOME or add platform-tools to PATH.")
         return
@@ -84,7 +82,7 @@ fun DeviceScreen(conn: AppConnection, controls: DeviceControls?) {
         Toolbar {
             Text("Device toggles", fontWeight = FontWeight.SemiBold)
             Text(
-                "${hello?.deviceModel ?: controls.serial} · ${controls.serial} · applies to the whole device",
+                "${controls.serial} · applies to the whole device",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

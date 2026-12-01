@@ -22,6 +22,7 @@ java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "
 androidx-startup = { module = "androidx.startup:startup-runtime", version.ref = "androidx-startup" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version = "3.54.1.0" }
 # Last published version of the Material icon set; it's plain ImageVector code, so it works with newer Compose.
 compose-material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version = "1.7.3" }
 

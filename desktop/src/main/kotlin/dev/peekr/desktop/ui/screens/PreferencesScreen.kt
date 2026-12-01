@@ -35,7 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.peekr.desktop.connection.AppConnection
+import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.ui.CompactTextField
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
@@ -55,7 +55,7 @@ import dev.peekr.protocol.PrefType
 import kotlinx.coroutines.launch
 
 @Composable
-fun PreferencesScreen(conn: AppConnection) {
+fun PreferencesScreen(conn: AppTarget) {
     val files by conn.prefs.collectAsState()
     val scope = rememberCoroutineScope()
     var selectedName by remember { mutableStateOf<String?>(null) }
@@ -67,7 +67,7 @@ fun PreferencesScreen(conn: AppConnection) {
 
     fun edit(edit: PrefEdit) = scope.launch {
         error = null
-        runCatching { conn.request(Plugins.PREFERENCES, Methods.PREFS_EDIT, PeekrProtocol.toPayload(edit)) }
+        runCatching { conn.editPref(edit) }
             .onFailure { error = it.message }
     }
 
@@ -78,7 +78,11 @@ fun PreferencesScreen(conn: AppConnection) {
     Column(Modifier.fillMaxSize()) {
         Toolbar {
             Text("Shared preferences", fontWeight = FontWeight.SemiBold)
-            Text("Live: changes made by the app appear instantly", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                conn.prefEditNote ?: "Live: changes made by the app appear instantly",
+                fontSize = 12.sp,
+                color = if (conn.prefEditNote != null) PeekrPalette.warning else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.weight(1f))
             SmallButton("Refresh") { refresh() }
         }

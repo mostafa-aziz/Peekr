@@ -35,7 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.peekr.desktop.connection.AppConnection
+import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.ui.CompactTextField
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
@@ -56,7 +56,7 @@ import dev.peekr.protocol.QueryResult
 import kotlinx.coroutines.launch
 
 @Composable
-fun DatabaseScreen(conn: AppConnection) {
+fun DatabaseScreen(conn: AppTarget) {
     val scope = rememberCoroutineScope()
     var databases by remember { mutableStateOf<List<DatabaseInfo>>(emptyList()) }
     var selectedDb by remember { mutableStateOf<String?>(null) }
@@ -66,7 +66,7 @@ fun DatabaseScreen(conn: AppConnection) {
     var running by remember { mutableStateOf(false) }
 
     fun refresh() = scope.launch {
-        runCatching { conn.call<DatabaseList>(Plugins.DATABASE, Methods.DB_LIST) }
+        runCatching { conn.listDatabases() }
             .onSuccess { list ->
                 databases = list.databases
                 if (selectedDb == null || list.databases.none { it.name == selectedDb }) selectedDb = list.databases.firstOrNull()?.name
@@ -80,7 +80,7 @@ fun DatabaseScreen(conn: AppConnection) {
             running = true
             error = null
             runCatching {
-                conn.call<QueryResult>(Plugins.DATABASE, Methods.DB_QUERY, PeekrProtocol.toPayload(QueryRequest(db, query)))
+                conn.query(db, query)
             }.onSuccess { result = it }
                 .onFailure { error = it.message; result = null }
             running = false
@@ -92,6 +92,10 @@ fun DatabaseScreen(conn: AppConnection) {
     Column(Modifier.fillMaxSize()) {
         Toolbar {
             Text("Database", fontWeight = FontWeight.SemiBold)
+            if (!conn.canWriteDatabase) {
+                Text("Read-only: without the Peekr SDK, Peekr reads a fresh copy of the database for each query",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Spacer(Modifier.weight(1f))
             SmallButton("Refresh") { refresh() }
         }
@@ -141,7 +145,7 @@ fun DatabaseScreen(conn: AppConnection) {
                         CompactTextField(
                             sql,
                             { sql = it },
-                            "SELECT * FROM my_table   (writes like UPDATE/DELETE are allowed)",
+                            if (conn.canWriteDatabase) "SELECT * FROM my_table   (writes like UPDATE/DELETE are allowed)" else "SELECT * FROM my_table",
                             Modifier.fillMaxWidth().heightIn(min = 72.dp),
                             singleLine = false,
                             mono = true,

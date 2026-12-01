@@ -1,6 +1,7 @@
 package dev.peekr.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.peekr.desktop.connection.AppConnection
+import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.connection.DeviceManager
 import dev.peekr.desktop.ui.screens.CrashesScreen
 import dev.peekr.desktop.ui.screens.DatabaseScreen
@@ -59,10 +61,17 @@ import dev.peekr.desktop.ui.screens.PreferencesScreen
 /** The released version, baked in at build time (see generateVersionResource in desktop/build.gradle.kts). */
 val APP_VERSION: String = Screen::class.java.getResource("/peekr-version.txt")?.readText()?.trim() ?: "dev"
 
-enum class Screen(val label: String, val icon: ImageVector, val deviceLevel: Boolean = false) {
+
+enum class Screen(
+    val label: String,
+    val icon: ImageVector,
+    val deviceLevel: Boolean = false,
+    /** Needs code inside the app, so it's unavailable in adb-only mode. */
+    val sdkOnly: Boolean = false,
+) {
     Logs("Logs", Icons.Outlined.Terminal),
-    Network("Network", Icons.Outlined.SwapVert),
-    Mocks("Mocks", Icons.Outlined.DataObject),
+    Network("Network", Icons.Outlined.SwapVert, sdkOnly = true),
+    Mocks("Mocks", Icons.Outlined.DataObject, sdkOnly = true),
     Database("Database", Icons.Outlined.Storage),
     Preferences("Preferences", Icons.Outlined.Tune),
     Crashes("Crashes", Icons.Outlined.BugReport),
@@ -73,19 +82,21 @@ enum class Screen(val label: String, val icon: ImageVector, val deviceLevel: Boo
 
 @Composable
 fun App(manager: DeviceManager) {
-    val connections by manager.connections.collectAsState()
+    val targets by manager.targets.collectAsState()
+    val devices by manager.devices.collectAsState()
     val status by manager.status.collectAsState()
     var selectedKey by remember { mutableStateOf<String?>(null) }
     var screen by remember { mutableStateOf(Screen.Logs) }
 
-    val selected = connections.firstOrNull { it.key == selectedKey }
-        ?: connections.firstOrNull { it.status.value == AppConnection.Status.CONNECTED }
-        ?: connections.firstOrNull()
+    val selected = targets.firstOrNull { it.key == selectedKey }
+        ?: targets.firstOrNull { it.hasSdk && it.isAlive.value }
+        ?: targets.firstOrNull { it.isAlive.value }
+        ?: targets.firstOrNull()
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Row {
             Sidebar(
-                connections = connections,
+                targets = targets,
                 selected = selected,
                 onSelect = { selectedKey = it.key },
                 screen = screen,
@@ -94,26 +105,37 @@ fun App(manager: DeviceManager) {
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                if (selected == null) {
-                    EmptyState(
-                        "Waiting for an app",
-                        "Connect a device with USB debugging (or start an emulator) and launch a debug build " +
-                            "that includes the Peekr SDK. Peekr finds it automatically.\n\n$status",
+                // Device toggles only need a device, not an app.
+                val deviceSerial = selected?.serial ?: devices.firstOrNull()
+                when {
+                    screen == Screen.DeviceToggles && deviceSerial != null ->
+                        key(deviceSerial) { DeviceScreen(remember(deviceSerial) { manager.deviceControls(deviceSerial) }) }
+
+                    selected == null -> EmptyState(
+                        if (devices.isEmpty()) "No device connected" else "No debuggable app running",
+                        if (devices.isEmpty()) {
+                            "Connect a phone with USB debugging, or start an emulator. Peekr finds it automatically.\n\n$status"
+                        } else {
+                            "Open a debug build of your app (anything you run from Android Studio). " +
+                                "Peekr lists debuggable apps automatically; add the Peekr SDK for network inspection and mocks."
+                        },
                     )
-                } else {
-                    // A new connection object (app restarted) resets screen state.
-                    key(selected) {
+
+                    screen.sdkOnly && selected !is AppConnection -> SdkRequiredState(screen)
+
+                    // A new target object (e.g. the app restarted with the SDK) resets screen state.
+                    else -> key(selected) {
                         when (screen) {
                             Screen.Logs -> LogsScreen(selected)
-                            Screen.Network -> NetworkScreen(selected) { draft ->
+                            Screen.Network -> NetworkScreen(selected as AppConnection) { draft ->
                                 selected.mockDraft.value = draft
                                 screen = Screen.Mocks
                             }
-                            Screen.Mocks -> MocksScreen(selected)
+                            Screen.Mocks -> MocksScreen(selected as AppConnection)
                             Screen.Database -> DatabaseScreen(selected)
                             Screen.Preferences -> PreferencesScreen(selected)
                             Screen.Crashes -> CrashesScreen(selected)
-                            Screen.DeviceToggles -> DeviceScreen(selected, remember(selected.serial) { manager.deviceControls(selected.serial) })
+                            Screen.DeviceToggles -> Unit // handled above
                         }
                     }
                 }
@@ -123,10 +145,22 @@ fun App(manager: DeviceManager) {
 }
 
 @Composable
+private fun SdkRequiredState(screen: Screen) {
+    EmptyState(
+        "${screen.label} needs the Peekr SDK",
+        "This app is inspected over adb only, which can't see its network traffic. " +
+            "Add two lines to its build.gradle.kts and rebuild:\n\n" +
+            "debugImplementation(\"io.github.mostafa-aziz:peekr:$APP_VERSION\")\n" +
+            "releaseImplementation(\"io.github.mostafa-aziz:peekr-noop:$APP_VERSION\")\n\n" +
+            "Then add PeekrInterceptor() to your OkHttpClient. See the README for details.",
+    )
+}
+
+@Composable
 private fun Sidebar(
-    connections: List<AppConnection>,
-    selected: AppConnection?,
-    onSelect: (AppConnection) -> Unit,
+    targets: List<AppTarget>,
+    selected: AppTarget?,
+    onSelect: (AppTarget) -> Unit,
     screen: Screen,
     onScreen: (Screen) -> Unit,
     status: String,
@@ -142,14 +176,16 @@ private fun Sidebar(
 
         SectionLabel("Apps", Modifier.padding(start = 16.dp, top = 4.dp, bottom = 6.dp))
         Column(Modifier.weight(0.45f, fill = false).verticalScroll(rememberScrollState())) {
-            if (connections.isEmpty()) {
+            if (targets.isEmpty()) {
                 Text("None yet", color = colors.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
-            connections.forEach { conn -> AppRow(conn, conn == selected) { onSelect(conn) } }
+            targets.forEach { target -> AppRow(target, target == selected) { onSelect(target) } }
         }
 
         SectionLabel("Plugins", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
-        Screen.entries.filterNot { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
+        Screen.entries.filterNot { it.deviceLevel }.forEach { item ->
+            NavItem(item, item == screen, dimmed = item.sdkOnly && selected != null && !selected.hasSdk) { onScreen(item) }
+        }
 
         SectionLabel("Device", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
         Screen.entries.filter { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
@@ -165,9 +201,13 @@ private fun Sidebar(
 }
 
 @Composable
-private fun NavItem(item: Screen, isSelected: Boolean, onClick: () -> Unit) {
+private fun NavItem(item: Screen, isSelected: Boolean, dimmed: Boolean = false, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val tint = if (isSelected) colors.primary else colors.onSurfaceVariant
+    val tint = when {
+        isSelected -> colors.primary
+        dimmed -> PeekrPalette.muted.copy(alpha = 0.6f)
+        else -> colors.onSurfaceVariant
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -182,17 +222,23 @@ private fun NavItem(item: Screen, isSelected: Boolean, onClick: () -> Unit) {
         Text(
             item.label,
             fontSize = 14.sp,
-            color = if (isSelected) colors.primary else colors.onSurface,
+            color = when {
+                isSelected -> colors.primary
+                dimmed -> PeekrPalette.muted
+                else -> colors.onSurface
+            },
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.padding(start = 12.dp),
+            modifier = Modifier.padding(start = 12.dp).weight(1f),
         )
+        if (dimmed) Text("SDK", fontSize = 9.sp, color = PeekrPalette.muted, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun AppRow(conn: AppConnection, selected: Boolean, onClick: () -> Unit) {
-    val hello by conn.hello.collectAsState()
-    val status by conn.status.collectAsState()
+private fun AppRow(target: AppTarget, selected: Boolean, onClick: () -> Unit) {
+    val title by target.title.collectAsState()
+    val subtitle by target.subtitle.collectAsState()
+    val alive by target.isAlive.collectAsState()
     val colors = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -204,18 +250,27 @@ private fun AppRow(conn: AppConnection, selected: Boolean, onClick: () -> Unit) 
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val dot = if (status == AppConnection.Status.CONNECTED) PeekrPalette.success else PeekrPalette.muted
+        // Green: SDK connected. Blue: adb-only. Grey: app not running.
+        val dot = when {
+            !alive -> PeekrPalette.muted
+            target.hasSdk -> PeekrPalette.success
+            else -> PeekrPalette.info
+        }
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-        Column(Modifier.padding(start = 10.dp)) {
-            Text(hello?.appName ?: conn.displayName, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.padding(start = 10.dp).weight(1f)) {
+            Text(title, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (!target.hasSdk) {
             Text(
-                "${hello?.deviceModel ?: conn.serial} · API ${hello?.sdkInt ?: "?"}",
-                fontSize = 11.sp,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                "adb",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = PeekrPalette.info,
+                modifier = Modifier
+                    .border(1.dp, PeekrPalette.info.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
-        Spacer(Modifier.height(0.dp))
     }
 }

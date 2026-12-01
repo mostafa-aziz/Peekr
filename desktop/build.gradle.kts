@@ -22,6 +22,8 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.swing)
+    // Reads copies of app databases in adb-only mode (desktop only; the Android SDK stays native-free).
+    implementation(libs.sqlite.jdbc)
 
     testImplementation(kotlin("test"))
 

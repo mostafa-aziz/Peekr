@@ -4,7 +4,10 @@ A desktop debugging companion for Android apps: a lightweight, open-source repla
 
 Inspect **logs, network calls, databases, preferences and crashes**, **mock API responses** with JSON, and flip **device settings** like dark mode and font size, all from one desktop app.
 
-- **16 KB page-size compatible.** The Android SDK is pure Kotlin with no native `.so` files. Flipper's native libraries are what break it on 16 KB devices.
+**No setup needed to start:** open Peekr, run any debug build of your app on an emulator or phone, and it shows up. Add the small SDK later to unlock network inspection and mocks.
+
+- **Works with any debuggable app.** Logs, crashes, databases, preferences and device toggles work over plain adb, no code changes needed.
+- **16 KB page-size compatible.** The optional Android SDK is pure Kotlin with no native `.so` files. Flipper's native libraries are what break it on 16 KB devices.
 - **Debug-only.** Release builds use a no-op artifact with the same API, so no Peekr code ships to users.
 - **Local only.** The SDK listens on `127.0.0.1` on the device, and the desktop app reaches it through adb. Nothing is exposed on the network.
 - **Keeps itself up to date.** Install once; the desktop app updates itself on launch.
@@ -43,16 +46,18 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 
 ## Features
 
-| Plugin | What it does |
-|---|---|
-| **Logs** | Streams the app's logcat output (`Log.*`, Timber and system messages for your process), with level and text filters. |
-| **Network** | Shows OkHttp requests and responses: headers, pretty-printed JSON bodies, timing and size. Sensitive headers are redacted. |
-| **Mocks** | Serves canned responses (status, headers, JSON body, optional delay) instead of calling the network. Rules match on method plus URL (contains, exact or regex). **Mock this** on any captured request pre-fills a rule, and mocked calls are tagged **MOCK**. Rules are stored on the device and survive restarts. |
-| **Database** | Browses every SQLite/Room database, with a table viewer and a SQL console for reads and writes. |
-| **Preferences** | Shows a live view of all SharedPreferences files, where you can edit, add and delete keys. |
-| **Crashes** | Records Java/Kotlin crashes, passing them on to existing handlers like Crashlytics. On API 30+ it also records ANRs and native crashes. |
+| Plugin | What it does | Without the SDK |
+|---|---|---|
+| **Logs** | Streams the app's logcat output (`Log.*`, Timber and system messages for your process), with level and text filters. | ✅ |
+| **Network** | Shows OkHttp requests and responses: headers, pretty-printed JSON bodies, timing and size. Sensitive headers are redacted. | ❌ needs the SDK |
+| **Mocks** | Serves canned responses (status, headers, JSON body, optional delay) instead of calling the network. Rules match on method plus URL (contains, exact or regex). **Mock this** on any captured request pre-fills a rule, and mocked calls are tagged **MOCK**. Rules are stored on the device and survive restarts. | ❌ needs the SDK |
+| **Database** | Browses every SQLite/Room database, with a table viewer and a SQL console for reads and writes. | ✅ read-only |
+| **Preferences** | Shows a live view of all SharedPreferences files, where you can edit, add and delete keys. | ✅ edits restart the app |
+| **Crashes** | Records Java/Kotlin crashes, passing them on to existing handlers like Crashlytics. On API 30+ it also records ANRs and native crashes. | ✅ |
 
-**Device toggles** change device-wide settings over adb, so they work with any app, with or without the SDK:
+Without the SDK, Peekr inspects any *debuggable* app (anything you run from Android Studio) over adb. It's listed in the sidebar with an **adb** tag. Release builds from the Play Store aren't debuggable, so Peekr can't see them.
+
+**Device toggles** change device-wide settings over adb, so they work with any app, or with no app at all:
 
 | Group | Toggles |
 |---|---|
@@ -62,9 +67,9 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 
 Font *family* can't be changed over adb on stock Android, because it's a manufacturer setting. Over wireless adb, turning off Wi-Fi or turning on airplane mode will disconnect Peekr.
 
-## Adding Peekr to your app
+## Adding the SDK to your app (optional)
 
-The SDK is on **Maven Central**, which every Android project already uses, so there's no repository or token to set up.
+Add the SDK for network inspection, mocks, database writes and live preference edits. It's on **Maven Central**, which every Android project already uses, so there's no repository or token to set up.
 
 **1. Add the dependencies.** Use the [latest release](https://github.com/mostafa-aziz/Peekr/releases/latest) version:
 
@@ -151,6 +156,7 @@ sample/       Demo app (OkHttp + Room) with a button per plugin
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*EndToEndTest*'         # every plugin, like the desktop app
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*MocksEndToEndTest*'    # mock served, persists, removable
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*DeviceControlsTest*'   # flips every toggle, then restores it (USB/emulator only)
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AdbOnlyModeTest*'      # logs, DB, prefs and crashes without the SDK; discovery
 PEEKR_SCREENSHOTS=build/shots ./gradlew :desktop:test --tests '*ScreenshotTest*'   # renders every screen to PNGs
 ```
 

@@ -6,6 +6,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
+import dev.peekr.desktop.connection.Adb
+import dev.peekr.desktop.connection.AdbAppSession
 import dev.peekr.desktop.connection.DeviceManager
 import dev.peekr.desktop.ui.App
 import dev.peekr.desktop.ui.PeekrTheme
@@ -65,15 +67,26 @@ class ScreenshotTest {
                 while (manager.connections.value.isEmpty() && System.currentTimeMillis() < deadline) settle(500)
                 settle(2_000)
 
-                CLICKS.forEach { step ->
+                fun run(steps: List<Step>) = steps.forEach { step ->
                     when (step) {
                         is Step.Click -> click(step.x, step.y)
                         is Step.Shot -> shot(step.name)
                     }
                 }
+                run(CLICKS)
+
+                // adb-only mode: stop the sample so its SDK connection drops; Peekr then lists it as adb-only.
+                val adb = Adb.locate()!!
+                val serial = adb.devices().first()
+                adb.shell(serial, "am force-stop dev.peekr.sample")
+                val adbDeadline = System.currentTimeMillis() + 30_000
+                while (manager.targets.value.none { it is AdbAppSession } && System.currentTimeMillis() < adbDeadline) settle(500)
+                settle(1_500)
+                run(ADB_ONLY_CLICKS)
             }
         } finally {
             manager.shutdown()
+            Adb.locate()?.let { adb -> adb.devices().firstOrNull()?.let { adb.shell(it, "am start -n dev.peekr.sample/.MainActivity") } }
         }
     }
 
@@ -100,6 +113,17 @@ class ScreenshotTest {
             sidebar(4), Step.Shot("10-preferences"),
             sidebar(5), Step.Shot("11-crashes"),
             Step.Click(60f, 515f), Step.Shot("12-device-toggles"), // under the "Device" section label
+        )
+
+        // Two app rows now (the stopped SDK entry + the adb-only entry), so the sidebar shifts down one row.
+        const val ROW = 46f
+        val ADB_ONLY_CLICKS = listOf(
+            Step.Click(120f, 122f + ROW), Step.Shot("13-adb-only-selected"),
+            Step.Click(60f, 224f + ROW), Step.Shot("14-adb-only-logs"),
+            Step.Click(60f, 224f + ROW + 42f), Step.Shot("15-adb-only-network-needs-sdk"),
+            Step.Click(60f, 224f + ROW + 42f * 3), Step.Shot("16-adb-only-database"),
+            Step.Click(300f, 142f), Step.Shot("17-adb-only-database-table"),
+            Step.Click(60f, 224f + ROW + 42f * 4), Step.Shot("18-adb-only-preferences"),
         )
     }
 }

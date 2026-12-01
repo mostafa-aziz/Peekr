@@ -34,7 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.peekr.desktop.connection.AppConnection
+import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
 import dev.peekr.desktop.ui.Mono
@@ -51,14 +51,14 @@ import dev.peekr.protocol.Plugins
 import kotlinx.coroutines.launch
 
 @Composable
-fun CrashesScreen(conn: AppConnection) {
+fun CrashesScreen(conn: AppTarget) {
     val scope = rememberCoroutineScope()
     var crashes by remember { mutableStateOf<List<CrashReport>>(emptyList()) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun refresh() = scope.launch {
-        runCatching { conn.call<CrashList>(Plugins.CRASHES, Methods.CRASHES_LIST) }
+        runCatching { conn.listCrashes() }
             .onSuccess { crashes = it.crashes; error = null }
             .onFailure { error = it.message }
     }
@@ -78,7 +78,7 @@ fun CrashesScreen(conn: AppConnection) {
             SmallButton("Refresh") { refresh() }
             SmallButton("Clear") {
                 scope.launch {
-                    runCatching { conn.request(Plugins.CRASHES, Methods.CRASHES_CLEAR) }.onFailure { error = it.message }
+                    runCatching { conn.clearCrashes() }.onFailure { error = it.message }
                     refresh()
                 }
             }
@@ -113,7 +113,7 @@ fun CrashesScreen(conn: AppConnection) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
                         )
-                        StackTrace(crash.stackTrace, conn.hello.value?.packageName)
+                        StackTrace(crash.stackTrace, conn.packageName.ifEmpty { null })
                     }
                 }
             },
