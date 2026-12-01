@@ -1,5 +1,7 @@
 package dev.peekr.desktop.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -111,6 +113,28 @@ fun Pill(text: String, selected: Boolean, color: Color = MaterialTheme.colorSche
     ) {
         Text(text, fontSize = 12.sp, color = if (selected) color else colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
     }
+}
+
+/** Shows [text] in a small tooltip when the pointer rests on [content]. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun WithTooltip(text: String, content: @Composable () -> Unit) {
+    TooltipArea(
+        tooltip = {
+            Text(
+                text,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        },
+        delayMillis = 400,
+        content = content,
+    )
 }
 
 @Composable

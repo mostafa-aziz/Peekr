@@ -33,6 +33,7 @@ import dev.peekr.desktop.ui.Pill
 import dev.peekr.desktop.ui.SearchField
 import dev.peekr.desktop.ui.SmallButton
 import dev.peekr.desktop.ui.Toolbar
+import dev.peekr.desktop.ui.WithTooltip
 import dev.peekr.protocol.LogEntry
 import dev.peekr.protocol.LogLevel
 
@@ -57,12 +58,21 @@ fun LogsScreen(conn: AppConnection) {
     Column(Modifier.fillMaxSize()) {
         Toolbar {
             SearchField(query, { query = it }, "Filter by tag or message", Modifier.width(320.dp))
+            Text("Level", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // A threshold, like logcat: picking "Warn" shows Warn, Error and Assert, so those stay highlighted.
             LogLevel.entries.forEach { level ->
-                Pill(level.name.first().toString(), selected = level == minLevel, color = PeekrPalette.level(level)) {
-                    minLevel = level
+                WithTooltip(
+                    if (level == LogLevel.ASSERT) "Show only Assert (wtf) logs"
+                    else "Show ${level.label()} and above",
+                ) {
+                    Pill(level.label(), selected = level >= minLevel, color = PeekrPalette.level(level)) {
+                        minLevel = level
+                    }
                 }
             }
-            Pill("Follow", selected = follow) { follow = !follow }
+            WithTooltip("Auto-scroll to the newest log line") {
+                Pill("Follow", selected = follow) { follow = !follow }
+            }
             Spacer(Modifier.weight(1f))
             Text("${filtered.size} / ${logs.size}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SmallButton("Clear") { conn.clearLogs() }
@@ -81,6 +91,8 @@ fun LogsScreen(conn: AppConnection) {
         }
     }
 }
+
+private fun LogLevel.label() = name.lowercase().replaceFirstChar { it.uppercase() }
 
 @Composable
 private fun LogRow(entry: LogEntry) {

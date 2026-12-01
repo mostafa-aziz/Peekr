@@ -17,6 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -32,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,12 +52,12 @@ import dev.peekr.desktop.ui.screens.LogsScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen
 import dev.peekr.desktop.ui.screens.PreferencesScreen
 
-enum class Screen(val label: String) {
-    Logs("Logs"),
-    Network("Network"),
-    Database("Database"),
-    Preferences("Preferences"),
-    Crashes("Crashes"),
+enum class Screen(val label: String, val icon: ImageVector) {
+    Logs("Logs", Icons.Outlined.Terminal),
+    Network("Network", Icons.Outlined.SwapVert),
+    Database("Database", Icons.Outlined.Storage),
+    Preferences("Preferences", Icons.Outlined.Tune),
+    Crashes("Crashes", Icons.Outlined.BugReport),
 }
 
 @Composable
@@ -127,11 +135,8 @@ private fun Sidebar(
         SectionLabel("Plugins", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
         Screen.entries.forEach { item ->
             val isSelected = item == screen
-            Text(
-                item.label,
-                fontSize = 14.sp,
-                color = if (isSelected) colors.primary else colors.onSurface,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            val tint = if (isSelected) colors.primary else colors.onSurfaceVariant
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 1.dp)
@@ -139,7 +144,17 @@ private fun Sidebar(
                     .background(if (isSelected) PeekrPalette.selection else Color.Transparent)
                     .clickable { onScreen(item) }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                Text(
+                    item.label,
+                    fontSize = 14.sp,
+                    color = if (isSelected) colors.primary else colors.onSurface,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
         }
 
         Spacer(Modifier.weight(1f))

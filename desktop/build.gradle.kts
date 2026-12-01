@@ -10,6 +10,7 @@ dependencies {
     implementation(project(":protocol"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
+    implementation(libs.compose.material.icons.extended)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.swing)
 
