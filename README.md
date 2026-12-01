@@ -101,7 +101,18 @@ To pass a custom `PeekrConfig` (port, body size limit, redacted headers), first 
 
 Then call `Peekr.start(this, PeekrConfig(...))` in `Application.onCreate`.
 
-## Running
+## Installing the desktop app
+
+Download Peekr from **[mostafa-aziz.github.io/Peekr/download.html](https://mostafa-aziz.github.io/Peekr/download.html)**. Installed copies check for updates every time they start and update themselves, so there's nothing to reinstall. Packaging and updates are by [Conveyor](https://www.hydraulic.dev/).
+
+The app is self-signed rather than signed with a paid certificate, so the download page gives each platform a one-line install command:
+- **Windows:** the command trusts Peekr's certificate and then installs it. This needs admin rights once. Without admin, use the `.zip`, which doesn't auto-update.
+- **macOS:** the command installs Peekr into Applications without the Gatekeeper prompt.
+- **Linux:** use the `.deb` or the tarball.
+
+If you installed Peekr 0.1.x from an `.msi`, uninstall it first (Settings → Apps → Peekr). Newer versions use a different, self-updating package format.
+
+## Running from source
 
 ```bash
 # Desktop app
@@ -113,7 +124,7 @@ Then call `Peekr.start(this, PeekrConfig(...))` in `Application.onCreate`.
 
 The desktop app finds `adb` through `ANDROID_HOME`/`ANDROID_SDK_ROOT`, the default SDK location or `PATH`. It polls for devices every 2 seconds and connects to any app running the SDK. Several apps and devices can be connected at the same time.
 
-To build a standalone app (`desktop/build/compose/binaries/main/app/Peekr/`) or an installer (MSI/DMG/DEB), run `./gradlew :desktop:createDistributable` or `:desktop:packageDistributionForCurrentOS`. Packaging needs `jpackage`, which Android Studio's bundled JDK doesn't include. Gradle downloads a Temurin 21 JDK for this the first time.
+For a quick local executable without Conveyor, run `./gradlew :desktop:createDistributable`. The output lands in `desktop/build/compose/binaries/main/app/Peekr/`. It needs `jpackage`, which Android Studio's bundled JDK doesn't include, so Gradle downloads a Temurin 21 JDK for this the first time.
 
 ## CI and releases
 
@@ -124,7 +135,25 @@ To build a standalone app (`desktop/build/compose/binaries/main/app/Peekr/`) or 
   git tag v0.2.0 && git push origin v0.2.0
   ```
 
-  It publishes `dev.peekr:peekr`, `peekr-noop` and `peekr-protocol` at that version to GitHub Packages. It also builds the desktop installers (MSI, DMG, DEB) and attaches them to a GitHub release. macOS installers need a major version above 0, so `0.x.y` ships as `1.x.y` on macOS only.
+  It publishes `dev.peekr:peekr`, `peekr-noop` and `peekr-protocol` at that version to GitHub Packages. It also packages the desktop app for every platform with [Conveyor](https://www.hydraulic.dev/), on one Linux runner, and publishes it to GitHub Releases plus the `gh-pages` download page. Installed copies update on their next launch. Don't tag pre-releases: every installed copy updates to whatever the latest release is.
+
+### One-time setup: the signing key
+
+Every update must be signed with the same **root key**, so generate it once and keep it safe. **If it's lost, installed copies can't receive updates and everyone has to reinstall.**
+
+1. Install Conveyor from [its download page](https://downloads.hydraulic.dev/conveyor/download.html) and run this in a normal terminal. It asks you to choose a passphrase:
+
+   ```bash
+   conveyor keys generate
+   ```
+
+   It prints where it saved `defaults.conf`. That file holds the key as `app.signing-key = "..."`.
+2. Add two repository secrets (Settings → Secrets and variables → Actions), or use `gh secret set NAME`, which prompts for the value:
+   - `CONVEYOR_SIGNING_KEY`: the value of `app.signing-key`, without the quotes
+   - `CONVEYOR_PASSPHRASE`: the passphrase you chose
+3. Back up `defaults.conf` and the passphrase, e.g. in a password manager. Never commit either one.
+
+Building with Conveyor on Windows needs Developer Mode, because Conveyor uses symlinks. CI builds on Linux, so you don't need it for releases.
 
 To test publishing locally: `./gradlew publishToMavenLocal` (artifacts land in `~/.m2/repository/dev/peekr`).
 

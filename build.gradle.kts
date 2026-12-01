@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform) apply false
     alias(libs.plugins.compose.compiler) apply false
     alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.conveyor) apply false
 }
 
 // Published libraries: dev.peekr:peekr, dev.peekr:peekr-noop, dev.peekr:peekr-protocol.

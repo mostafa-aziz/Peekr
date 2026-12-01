@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.compiler)
+    // Packaging + auto-update for the released desktop app (see conveyor.conf in the repo root).
+    alias(libs.plugins.conveyor)
 }
 
 val desktopJdk: Action<JavaToolchainSpec> = Action {
@@ -22,6 +24,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
 
     testImplementation(kotlin("test"))
+
+    // Per-platform Compose natives for Conveyor, which packages every OS from one machine.
+    "linuxAmd64"(compose.desktop.linux_x64)
+    "macAmd64"(compose.desktop.macos_x64)
+    "macAarch64"(compose.desktop.macos_arm64)
+    "windowsAmd64"(compose.desktop.windows_x64)
 }
 
 tasks.test {
