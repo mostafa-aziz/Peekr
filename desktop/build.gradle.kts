@@ -41,6 +41,16 @@ compose.desktop {
             // Installers need a plain MAJOR.MINOR.PATCH; macOS also requires MAJOR > 0, so 0.x ships as 1.x there.
             val appVersion = project.version.toString().substringBefore('-')
             packageVersion = appVersion
+            vendor = "Peekr"
+            windows {
+                // jpackage's MSI adds no shortcuts unless asked.
+                menu = true
+                menuGroup = "Peekr"
+                shortcut = true
+                // Must never change: it's how Windows knows a new MSI upgrades the installed one.
+                // This is the code 0.1.0 shipped with, so 0.1.0 installs upgrade in place.
+                upgradeUuid = "6EF5827B-1DB8-37EC-926E-71BF761C9FFD"
+            }
             macOS {
                 packageVersion = appVersion.split('.').let { parts ->
                     if (parts.firstOrNull() == "0") (listOf("1") + parts.drop(1)).joinToString(".") else appVersion
