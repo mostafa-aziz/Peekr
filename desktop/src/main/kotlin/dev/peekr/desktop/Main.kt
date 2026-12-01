@@ -13,9 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 fun main() = application {
-    val manager = remember {
-        DeviceManager(CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { it.start() }
-    }
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    val manager = remember { DeviceManager(scope).also { it.start() } }
+    val updater = remember { Updater(scope).also { it.startBackgroundChecks() } }
     Window(
         onCloseRequest = {
             manager.shutdown()
@@ -24,6 +24,6 @@ fun main() = application {
         title = "Peekr",
         state = rememberWindowState(width = 1400.dp, height = 900.dp),
     ) {
-        PeekrTheme { App(manager) }
+        PeekrTheme { App(manager, updater) }
     }
 }

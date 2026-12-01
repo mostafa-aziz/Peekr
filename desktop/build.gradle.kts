@@ -24,6 +24,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
     // Reads copies of app databases in adb-only mode (desktop only; the Android SDK stays native-free).
     implementation(libs.sqlite.jdbc)
+    // Conveyor's in-app update API, for the "Check for updates" button.
+    implementation(libs.conveyor.control)
 
     testImplementation(kotlin("test"))
 

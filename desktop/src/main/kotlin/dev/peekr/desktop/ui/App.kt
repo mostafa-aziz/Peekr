@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,8 @@ import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
+import dev.peekr.desktop.Updater
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,7 +85,7 @@ enum class Screen(
 }
 
 @Composable
-fun App(manager: DeviceManager) {
+fun App(manager: DeviceManager, updater: Updater? = null) {
     val targets by manager.targets.collectAsState()
     val devices by manager.devices.collectAsState()
     val status by manager.status.collectAsState()
@@ -102,6 +106,7 @@ fun App(manager: DeviceManager) {
                 screen = screen,
                 onScreen = { screen = it },
                 status = status,
+                updater = updater,
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -164,6 +169,7 @@ private fun Sidebar(
     screen: Screen,
     onScreen: (Screen) -> Unit,
     status: String,
+    updater: Updater?,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.width(250.dp).fillMaxHeight().background(colors.surface)) {
@@ -191,12 +197,45 @@ private fun Sidebar(
         Screen.entries.filter { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
 
         Spacer(Modifier.weight(1f))
-        Text(
-            "Peekr $APP_VERSION · $status",
-            fontSize = 11.sp,
-            color = colors.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp),
-        )
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (updater != null) UpdateControl(updater)
+            Text("Peekr $APP_VERSION · $status", fontSize = 11.sp, color = colors.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun UpdateControl(updater: Updater) {
+    val state by updater.state.collectAsState()
+    val colors = MaterialTheme.colorScheme
+    when (val s = state) {
+        Updater.State.NotPackaged ->
+            Text("Running from source: updates off", fontSize = 11.sp, color = PeekrPalette.muted)
+
+        is Updater.State.Available -> Button(
+            onClick = { updater.install() },
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+            shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.fillMaxWidth().height(34.dp),
+        ) {
+            Text(if (s.canInstall) "Update to ${s.latest}" else "Download ${s.latest}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        Updater.State.Installing ->
+            Text("Updating: Peekr will restart…", fontSize = 11.sp, color = colors.primary)
+
+        else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SmallButton(if (s == Updater.State.Checking) "Checking…" else "Check for updates", enabled = s != Updater.State.Checking) {
+                updater.check()
+            }
+            when (s) {
+                is Updater.State.UpToDate -> Text("✓ Up to date", fontSize = 11.sp, color = PeekrPalette.success)
+                is Updater.State.Failed -> WithTooltip(s.message) {
+                    Text("Check failed", fontSize = 11.sp, color = colors.error)
+                }
+                else -> Unit
+            }
+        }
     }
 }
 

@@ -35,10 +35,12 @@ class ScreenshotTest {
             return
         }
         outDir.mkdirs()
-        val manager = DeviceManager(CoroutineScope(SupervisorJob() + Dispatchers.Default)).also { it.start() }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val manager = DeviceManager(scope).also { it.start() }
+        val updater = Updater(scope)
         try {
             ImageComposeScene(width = 1400, height = 900, density = Density(1f)) {
-                PeekrTheme { App(manager) }
+                PeekrTheme { App(manager, updater) }
             }.use { scene ->
                 var time = 0L
                 fun settle(ms: Long = 1_500) {
@@ -83,6 +85,16 @@ class ScreenshotTest {
                 while (manager.targets.value.none { it is AdbAppSession } && System.currentTimeMillis() < adbDeadline) settle(500)
                 settle(1_500)
                 run(ADB_ONLY_CLICKS)
+
+                // Update control states (a source build is never "installed", so force the states the button shows).
+                @Suppress("UNCHECKED_CAST")
+                val state = Updater::class.java.getDeclaredField("_state").apply { isAccessible = true }
+                    .get(updater) as kotlinx.coroutines.flow.MutableStateFlow<Updater.State>
+                shot("19-update-not-packaged")
+                state.value = Updater.State.UpToDate("0.3.0")
+                shot("20-update-up-to-date")
+                state.value = Updater.State.Available(current = "0.3.0", latest = "0.3.1", canInstall = true)
+                shot("21-update-available")
             }
         } finally {
             manager.shutdown()
