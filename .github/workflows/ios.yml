@@ -1,0 +1,51 @@
+name: iOS Simulator
+
+# Builds the sample iOS app, boots a Simulator, and runs Peekr's iOS end-to-end test against it.
+on:
+  push:
+    branches: [main, 'ios-*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator-e2e:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the sample iOS app
+        working-directory: ios-sample
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project PeekrSampleIOS.xcodeproj -scheme PeekrSampleIOS -sdk iphonesimulator \
+            -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
+
+      - name: Boot a Simulator and install the app
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPhone')))")
+          echo "Using Simulator $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" ios-sample/build/Build/Products/Debug-iphonesimulator/PeekrSampleIOS.app
+
+      - name: Run Peekr's iOS end-to-end test
+        run: PEEKR_IOS_E2E=1 ./gradlew :desktop:test --tests '*SimulatorModeTest*' --stacktrace
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-results
+          path: desktop/build/test-results/test/
+          if-no-files-found: ignore

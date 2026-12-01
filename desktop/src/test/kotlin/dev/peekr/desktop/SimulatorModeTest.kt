@@ -1,0 +1,109 @@
+package dev.peekr.desktop
+
+import dev.peekr.desktop.connection.DeviceManager
+import dev.peekr.desktop.connection.Simctl
+import dev.peekr.desktop.connection.SimulatorAppSession
+import dev.peekr.desktop.connection.SimulatorControls
+import dev.peekr.protocol.PrefEdit
+import dev.peekr.protocol.PrefType
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+
+/**
+ * iOS Simulator support against ios-sample (bundle dev.peekr.sample.ios) on a booted Simulator.
+ * Run on a Mac with: PEEKR_IOS_E2E=1 ./gradlew :desktop:test --tests '*SimulatorModeTest*'
+ * (CI does this in .github/workflows/ios.yml.)
+ */
+class SimulatorModeTest {
+    private val bundle = "dev.peekr.sample.ios"
+
+    @Test
+    fun simulatorFeatures() = runBlocking {
+        if (System.getenv("PEEKR_IOS_E2E") != "1") {
+            println("Skipping iOS Simulator test (set PEEKR_IOS_E2E=1 on a Mac)")
+            return@runBlocking
+        }
+        val simctl = assertNotNull(Simctl.locate(), "xcrun simctl not available")
+        val sim = assertNotNull(simctl.bootedSimulators().firstOrNull(), "no booted Simulator")
+        println("Simulator: ${sim.label} (${sim.udid})")
+        val app = assertNotNull(simctl.userApps(sim.udid).firstOrNull { it.bundleId == bundle }, "sample app not installed")
+        println("App: ${app.displayName}, executable ${app.executable}, data ${app.dataContainer}")
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = SimulatorAppSession(simctl, sim, app, scope).also { it.start() }
+        try {
+            delay(3_000) // let the log stream attach before launching
+            println(simctl.run("launch", sim.udid, bundle).trim())
+            waitFor("launch log line", 60_000) { session.logs.value.any { "Peekr sample launched" in it.message } }
+            session.logs.value.takeLast(5).forEach { println("Log: ${it.level} ${it.tag}: ${it.message}") }
+
+            val dbs = session.listDatabases().databases
+            println("Databases: ${dbs.map { "${it.name} ${it.tables}" }}")
+            val notes = assertNotNull(dbs.firstOrNull { it.name.endsWith("notes.sqlite") }, "notes.sqlite not found")
+            assertTrue("notes" in notes.tables)
+            val inserted = session.query(notes.name, "INSERT INTO notes (title, created_at) VALUES ('From Peekr', 0)")
+            assertEquals(1, inserted.rowsAffected)
+            val rows = session.query(notes.name, "SELECT title FROM notes ORDER BY id DESC LIMIT 1")
+            println("Last row after write: ${rows.rows}")
+            assertEquals("From Peekr", rows.rows.single().single())
+
+            session.refreshPrefs()
+            val prefs = assertNotNull(session.prefs.value.firstOrNull()).entries
+            println("Prefs: ${prefs.joinToString { "${it.key}=${it.value}${if (it.readOnly) " (ro)" else ""}" }}")
+            assertEquals("peekr_ios", prefs.first { it.key == "username" }.value)
+            assertTrue(prefs.first { it.key == "tags" }.readOnly, "arrays should be read-only")
+            session.editPref(PrefEdit(bundle, "launchCount", PrefType.INT, "42"))
+            assertEquals("42", session.prefs.value.first().entries.first { it.key == "launchCount" }.value)
+
+            val controls = SimulatorControls(simctl, sim)
+            val before = controls.read()
+            println("Simulator state: $before")
+            controls.setDarkMode(before.darkMode != true)
+            assertEquals(before.darkMode != true, controls.read().darkMode)
+            controls.setDarkMode(before.darkMode == true)
+            controls.setContentSize("extra-large")
+            assertEquals("extra-large", controls.read().contentSize)
+            before.contentSize?.let(controls::setContentSize)
+            controls.setCleanStatusBar(true)
+            controls.setCleanStatusBar(false)
+            controls.setLocation(52.3676 to 4.9041)
+            controls.setLocation(null)
+            controls.sendPush(bundle, SimulatorControls.DEFAULT_PUSH)
+            println("Toggles, location and push: OK")
+
+            println(simctl.run("terminate", sim.udid, bundle).trim())
+            println(simctl.run("launch", sim.udid, bundle, "-crash").trim())
+            waitFor("crash report", 90_000) { runBlocking { session.listCrashes().crashes.isNotEmpty() } }
+            session.listCrashes().crashes.first().let { println("Crash: ${it.title}\n${it.stackTrace.lines().take(8).joinToString("\n")}") }
+        } finally {
+            session.close()
+        }
+
+        val manager = DeviceManager(scope).also { it.start() }
+        try {
+            waitFor("discovery", 30_000) { manager.targets.value.any { it is SimulatorAppSession && it.packageName == bundle } }
+            println("Discovered: ${manager.devices.value} / ${manager.targets.value.filterIsInstance<SimulatorAppSession>().map { it.title.value }}")
+        } finally {
+            manager.shutdown()
+            scope.cancel()
+        }
+    }
+
+    private suspend fun waitFor(what: String, timeoutMs: Long, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < end) {
+            if (condition()) return
+            delay(500)
+        }
+        fail("Timed out waiting for $what")
+    }
+}

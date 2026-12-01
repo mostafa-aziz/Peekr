@@ -1,0 +1,99 @@
+package dev.peekr.desktop.connection
+
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+data class SimulatorState(
+    /** null when this Simulator doesn't report it (older runtimes). */
+    val darkMode: Boolean?,
+    val contentSize: String?,
+    val increaseContrast: Boolean?,
+)
+
+/** Simulator-wide settings and actions through `xcrun simctl`. */
+class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) {
+    private val udid get() = simulator.udid
+
+    /** simctl has no "read" for status bar overrides, so remember what Peekr set this session. */
+    var statusBarOverridden = false
+        private set
+
+    fun read(): SimulatorState {
+        fun ui(option: String) = simctl.run("ui", udid, option).trim().lowercase().takeUnless { it.isEmpty() || "unsupported" in it || "error" in it || "usage" in it }
+        return SimulatorState(
+            darkMode = ui("appearance")?.let { it == "dark" },
+            contentSize = ui("content_size"),
+            increaseContrast = ui("increase_contrast")?.let { it == "enabled" },
+        )
+    }
+
+    fun setDarkMode(on: Boolean) = check(simctl.run("ui", udid, "appearance", if (on) "dark" else "light"))
+
+    fun setContentSize(size: String) = check(simctl.run("ui", udid, "content_size", size))
+
+    fun setIncreaseContrast(on: Boolean) = check(simctl.run("ui", udid, "increase_contrast", if (on) "enabled" else "disabled"))
+
+    /** The classic screenshot status bar: 9:41, full battery, full signal. */
+    fun setCleanStatusBar(on: Boolean) {
+        if (on) {
+            check(simctl.run("status_bar", udid, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100", "--cellularMode", "active", "--cellularBars", "4", "--wifiBars", "3"))
+        } else {
+            check(simctl.run("status_bar", udid, "clear"))
+        }
+        statusBarOverridden = on
+    }
+
+    fun setLocation(latLon: Pair<Double, Double>?) =
+        check(if (latLon == null) simctl.run("location", udid, "clear") else simctl.run("location", udid, "set", "${latLon.first},${latLon.second}"))
+
+    /** Delivers a push notification payload (APNs JSON) to [bundleId], as if it came from Apple's servers. */
+    fun sendPush(bundleId: String, payload: String) = check(simctl.runWithInput(payload, "push", udid, bundleId, "-"))
+
+    fun openUrl(url: String) = check(simctl.run("openurl", udid, url))
+
+    /** Saves a screenshot to the Desktop and returns the file. */
+    fun screenshot(): File {
+        val file = File(System.getProperty("user.home"), "Desktop/Peekr ${simulator.name} ${LocalDateTime.now().format(FILE_TIME)}.png")
+        check(simctl.run("io", udid, "screenshot", file.absolutePath))
+        require(file.isFile) { "The screenshot wasn't saved" }
+        return file
+    }
+
+    private fun check(output: String): String {
+        val problem = output.lines().firstOrNull { it.contains("error", true) || it.contains("Invalid", false) || it.contains("Usage:") }
+        if (problem != null) throw IllegalStateException(problem.trim())
+        return output
+    }
+
+    companion object {
+        private val FILE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd 'at' HH.mm.ss")
+
+        /** Dynamic Type sizes, smallest to largest, as simctl names them. */
+        val CONTENT_SIZES = listOf(
+            "extra-small" to "XS", "small" to "S", "medium" to "M", "large" to "L (default)",
+            "extra-large" to "XL", "extra-extra-large" to "XXL", "extra-extra-extra-large" to "XXXL",
+            "accessibility-medium" to "AX1", "accessibility-large" to "AX2", "accessibility-extra-large" to "AX3",
+            "accessibility-extra-extra-large" to "AX4", "accessibility-extra-extra-extra-large" to "AX5",
+        )
+
+        val LOCATIONS = listOf(
+            "Amsterdam" to (52.3676 to 4.9041),
+            "London" to (51.5072 to -0.1276),
+            "New York" to (40.7128 to -74.0060),
+            "San Francisco" to (37.7749 to -122.4194),
+            "Tokyo" to (35.6762 to 139.6503),
+        )
+
+        const val DEFAULT_PUSH = """{
+  "aps": {
+    "alert": {
+      "title": "Hello from Peekr",
+      "body": "This push was sent from the desktop."
+    },
+    "sound": "default",
+    "badge": 1
+  }
+}"""
+    }
+}

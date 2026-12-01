@@ -1,0 +1,27 @@
+# Sample iOS app for trying Peekr's iOS Simulator support (and for its CI test).
+# Generate the Xcode project with XcodeGen:  brew install xcodegen && xcodegen generate
+name: PeekrSampleIOS
+options:
+  bundleIdPrefix: dev.peekr
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  PeekrSampleIOS:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: Peekr Sample
+        UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.peekr.sample.ios
+            CFBundleURLSchemes: [peekrsample]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.peekr.sample.ios
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"

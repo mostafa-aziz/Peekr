@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.peekr.desktop.connection.DeviceControls
 import dev.peekr.desktop.connection.DeviceState
+import dev.peekr.desktop.connection.SimulatorControls
+import dev.peekr.desktop.connection.SimulatorState
+import dev.peekr.desktop.ui.CompactTextField
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
 import dev.peekr.desktop.ui.PeekrPalette
@@ -237,4 +241,132 @@ private fun Note(text: String, warning: Boolean = false) {
         color = if (warning) PeekrPalette.warning else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
     )
+}
+
+/** Toggles and actions for an iOS Simulator (through `xcrun simctl`). */
+@Composable
+fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>>) {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf<SimulatorState?>(null) }
+    var statusBar by remember { mutableStateOf(controls.statusBarOverridden) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var location by remember { mutableStateOf<String?>(null) }
+    var pushApp by remember { mutableStateOf(apps.firstOrNull()?.first) }
+    var payload by remember { mutableStateOf(SimulatorControls.DEFAULT_PUSH) }
+    var url by remember { mutableStateOf("") }
+
+    fun apply(done: String? = null, action: SimulatorControls.() -> Unit) = scope.launch {
+        busy = true
+        runCatching { withContext(Dispatchers.IO) { controls.action(); controls.read() } }
+            .onSuccess { state = it; error = null; message = done }
+            .onFailure { error = it.message; message = null }
+        statusBar = controls.statusBarOverridden
+        busy = false
+    }
+
+    LaunchedEffect(controls.simulator.udid) {
+        runCatching { withContext(Dispatchers.IO) { controls.read() } }.onSuccess { state = it }.onFailure { error = it.message }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Toolbar {
+            Text("Simulator", fontWeight = FontWeight.SemiBold)
+            Text(controls.simulator.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            if (busy) Text("Applying…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            SmallButton("Screenshot to Desktop") { apply("Screenshot saved to your Desktop") { screenshot() } }
+        }
+        error?.let { ErrorText(it) }
+        message?.let { Text(it, color = PeekrPalette.success, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
+        val s = state ?: run {
+            EmptyState("Reading Simulator settings…")
+            return@Column
+        }
+
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Section("Appearance") {
+                SwitchRow("Dark mode", "Simulator-wide appearance", s.darkMode, enabled = !busy) { apply { setDarkMode(it) } }
+                Divider()
+                StringChoiceRow(
+                    "Text size",
+                    "Dynamic Type. Current: ${SimulatorControls.CONTENT_SIZES.firstOrNull { it.first == s.contentSize }?.second ?: s.contentSize ?: "?"}",
+                    SimulatorControls.CONTENT_SIZES,
+                    selected = s.contentSize,
+                    enabled = !busy && s.contentSize != null,
+                ) { apply { setContentSize(it) } }
+                Divider()
+                SwitchRow("Increase contrast", "Accessibility setting", s.increaseContrast, enabled = !busy) { apply { setIncreaseContrast(it) } }
+                Divider()
+                SwitchRow("Clean status bar", "9:41, full battery and signal, for screenshots", statusBar, enabled = !busy) { apply { setCleanStatusBar(it) } }
+            }
+
+            Section("Location") {
+                StringChoiceRow(
+                    "Simulated location",
+                    "What Core Location reports to apps",
+                    listOf("off" to "Off") + SimulatorControls.LOCATIONS.map { it.first to it.first },
+                    selected = location ?: "off",
+                    enabled = !busy,
+                ) { choice ->
+                    location = choice
+                    apply { setLocation(SimulatorControls.LOCATIONS.firstOrNull { it.first == choice }?.second) }
+                }
+            }
+
+            Section("Push notification") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingText("Send a push", "Delivered as if it came from Apple's servers. The app must have asked for notification permission.", Modifier)
+                    if (apps.isEmpty()) {
+                        Note("No apps installed on this Simulator yet.")
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            apps.forEach { (bundleId, name) -> Pill(name, selected = bundleId == pushApp) { pushApp = bundleId } }
+                        }
+                        CompactTextField(payload, { payload = it }, "", Modifier.fillMaxWidth().heightIn(min = 160.dp), singleLine = false, mono = true)
+                        val valid = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(payload) }.isSuccess
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallButton("Send push", enabled = !busy && valid && pushApp != null) {
+                                val target = pushApp ?: return@SmallButton
+                                apply("Push sent to ${apps.firstOrNull { it.first == target }?.second ?: target}") { sendPush(target, payload) }
+                            }
+                            if (!valid) Text("Invalid JSON", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+
+            Section("Deep link") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompactTextField(url, { url = it }, "myapp://path or https://…", Modifier.weight(1f), mono = true)
+                    SmallButton("Open", enabled = !busy && url.contains(':')) { apply("Opened $url") { openUrl(url.trim()) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StringChoiceRow(
+    title: String,
+    subtitle: String?,
+    options: List<Pair<String, String>>,
+    selected: String?,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        SettingText(title, subtitle, Modifier)
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { (value, label) -> Pill(label, selected = value == selected) { if (enabled) onSelect(value) } }
+        }
+    }
 }

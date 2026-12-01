@@ -145,7 +145,18 @@ private fun PrefRow(entry: PrefEntry, onSave: (String) -> Unit, onDelete: () -> 
         Text(entry.key, fontFamily = Mono, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(0.3f).padding(end = 8.dp))
         Text(entry.type.name.lowercase(), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(100.dp))
         Row(Modifier.weight(0.7f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (entry.type == PrefType.BOOLEAN) {
+            if (entry.readOnly) {
+                Text(
+                    entry.value,
+                    fontFamily = Mono,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("read-only", fontSize = 11.sp, color = PeekrPalette.muted)
+            } else if (entry.type == PrefType.BOOLEAN) {
                 PeekrSwitch(checked = entry.value == "true", onCheckedChange = { onSave(it.toString()) })
                 Spacer(Modifier.weight(1f))
             } else {

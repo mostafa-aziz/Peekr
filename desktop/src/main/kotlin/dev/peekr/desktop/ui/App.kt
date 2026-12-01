@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.peekr.desktop.connection.AppConnection
 import dev.peekr.desktop.connection.AppTarget
+import dev.peekr.desktop.connection.SimulatorAppSession
+import dev.peekr.desktop.ui.screens.SimulatorScreen
 import dev.peekr.desktop.connection.DeviceManager
 import dev.peekr.desktop.ui.screens.CrashesScreen
 import dev.peekr.desktop.ui.screens.DatabaseScreen
@@ -110,20 +112,34 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                // Device toggles only need a device, not an app.
-                val deviceSerial = selected?.serial ?: devices.firstOrNull()
+                // Device toggles only need a device (or Simulator), not an app.
+                val device = devices.firstOrNull { it.id == selected?.serial } ?: devices.firstOrNull()
                 when {
-                    screen == Screen.DeviceToggles && deviceSerial != null ->
-                        key(deviceSerial) { DeviceScreen(remember(deviceSerial) { manager.deviceControls(deviceSerial) }) }
+                    screen == Screen.DeviceToggles && device != null -> key(device.id) {
+                        if (device.isIos) {
+                            val controls = remember(device.id) { manager.simulatorControls(device.id) }
+                            if (controls != null) SimulatorScreen(controls, manager.simulatorApps(device.id))
+                            else EmptyState("Simulator not available")
+                        } else {
+                            DeviceScreen(remember(device.id) { manager.deviceControls(device.id) })
+                        }
+                    }
 
                     selected == null -> EmptyState(
                         if (devices.isEmpty()) "No device connected" else "No debuggable app running",
                         if (devices.isEmpty()) {
-                            "Connect a phone with USB debugging, or start an emulator. Peekr finds it automatically.\n\n$status"
+                            "Connect an Android phone with USB debugging, start an emulator, or boot an iOS Simulator (on a Mac). " +
+                                "Peekr finds it automatically.\n\n$status"
                         } else {
                             "Open a debug build of your app (anything you run from Android Studio). " +
                                 "Peekr lists debuggable apps automatically; add the Peekr SDK for network inspection and mocks."
                         },
+                    )
+
+                    screen.sdkOnly && selected is SimulatorAppSession -> EmptyState(
+                        "${screen.label} isn't available for iOS yet",
+                        "Peekr inspects Simulator apps from the outside, which can't see their network traffic. " +
+                            "Logs, databases, preferences, crashes and the Simulator toggles all work.",
                     )
 
                     screen.sdkOnly && selected !is AppConnection -> SdkRequiredState(screen)
@@ -190,7 +206,12 @@ private fun Sidebar(
 
         SectionLabel("Plugins", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
         Screen.entries.filterNot { it.deviceLevel }.forEach { item ->
-            NavItem(item, item == screen, dimmed = item.sdkOnly && selected != null && !selected.hasSdk) { onScreen(item) }
+            NavItem(
+                item,
+                item == screen,
+                dimmed = item.sdkOnly && selected != null && !selected.hasSdk,
+                dimLabel = if (selected is SimulatorAppSession) "ANDROID" else "SDK",
+            ) { onScreen(item) }
         }
 
         SectionLabel("Device", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
@@ -240,7 +261,7 @@ private fun UpdateControl(updater: Updater) {
 }
 
 @Composable
-private fun NavItem(item: Screen, isSelected: Boolean, dimmed: Boolean = false, onClick: () -> Unit) {
+private fun NavItem(item: Screen, isSelected: Boolean, dimmed: Boolean = false, dimLabel: String = "SDK", onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val tint = when {
         isSelected -> colors.primary
@@ -269,7 +290,7 @@ private fun NavItem(item: Screen, isSelected: Boolean, dimmed: Boolean = false, 
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
             modifier = Modifier.padding(start = 12.dp).weight(1f),
         )
-        if (dimmed) Text("SDK", fontSize = 9.sp, color = PeekrPalette.muted, fontWeight = FontWeight.Bold)
+        if (dimmed) Text(dimLabel, fontSize = 9.sp, color = PeekrPalette.muted, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -302,7 +323,7 @@ private fun AppRow(target: AppTarget, selected: Boolean, onClick: () -> Unit) {
         }
         if (!target.hasSdk) {
             Text(
-                "adb",
+                if (target is SimulatorAppSession) "iOS" else "adb",
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = PeekrPalette.info,

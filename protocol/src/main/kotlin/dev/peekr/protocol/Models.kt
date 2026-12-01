@@ -135,9 +135,12 @@ data class QueryResult(
 @Serializable
 enum class PrefType { STRING, INT, LONG, FLOAT, BOOLEAN, STRING_SET }
 
-/** [value] is the string form; a STRING_SET is encoded as a JSON array. */
+/**
+ * [value] is the string form; a STRING_SET is encoded as a JSON array.
+ * [readOnly] marks values Peekr can show but not edit (e.g. iOS dictionaries, dates and data).
+ */
 @Serializable
-data class PrefEntry(val key: String, val type: PrefType, val value: String)
+data class PrefEntry(val key: String, val type: PrefType, val value: String, val readOnly: Boolean = false)
 
 @Serializable
 data class PrefFile(val name: String, val entries: List<PrefEntry>)

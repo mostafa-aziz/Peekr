@@ -13,15 +13,19 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
+/** A connected Android device/emulator (adb serial) or a booted iOS Simulator (udid). */
+data class DeviceRef(val id: String, val label: String, val isIos: Boolean)
+
 /**
- * Polls `adb devices` and finds apps to inspect on each device:
- * - apps with the Peekr SDK: one [AppConnection] per forwarded Peekr port;
- * - any other running *debuggable* app: an [AdbAppSession] (adb-only mode).
+ * Finds apps to inspect, every 2 seconds:
+ * - Android (adb): apps with the Peekr SDK ([AppConnection]) and any other running debuggable app ([AdbAppSession]);
+ * - iOS (macOS with Xcode): every app installed on a booted Simulator ([SimulatorAppSession]).
  * Apps that stop stay listed (greyed out) so their data remains visible until they come back.
  */
 class DeviceManager(private val scope: CoroutineScope) {
 
     private val adb: Adb? = Adb.locate()
+    private val simctl: Simctl? = Simctl.locate()
 
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -33,11 +37,11 @@ class DeviceManager(private val scope: CoroutineScope) {
     val connections: StateFlow<List<AppConnection>> = _connections.asStateFlow()
 
     private val _targets = MutableStateFlow<List<AppTarget>>(emptyList())
-    /** Everything inspectable: SDK apps first, then adb-only apps. */
+    /** Everything inspectable: SDK apps, then adb-only apps, then Simulator apps. */
     val targets: StateFlow<List<AppTarget>> = _targets.asStateFlow()
 
-    private val _devices = MutableStateFlow<List<String>>(emptyList())
-    val devices: StateFlow<List<String>> = _devices.asStateFlow()
+    private val _devices = MutableStateFlow<List<DeviceRef>>(emptyList())
+    val devices: StateFlow<List<DeviceRef>> = _devices.asStateFlow()
 
     private val _status = MutableStateFlow("Starting…")
     val status: StateFlow<String> = _status.asStateFlow()
@@ -45,36 +49,51 @@ class DeviceManager(private val scope: CoroutineScope) {
     private val forwards = mutableMapOf<String, Int>() // "serial#devicePort" -> local port
     private val slots = linkedMapOf<String, AppConnection>()
 
-    private val adbSessions = linkedMapOf<String, AdbAppSession>() // AdbAppSession.key -> session
-    private val debuggable = mutableMapOf<String, Boolean>()         // "serial|package" -> run-as works
-    private val deviceLabels = mutableMapOf<String, String>()        // serial -> model
+    private val adbSessions = linkedMapOf<String, AdbAppSession>()
+    private val debuggable = mutableMapOf<String, Boolean>()   // "serial|package" -> run-as works
+    private val deviceLabels = mutableMapOf<String, String>()  // serial -> model
+
+    private val simulators = linkedMapOf<String, Simulator>()
+    private val simSessions = linkedMapOf<String, SimulatorAppSession>()
+    private val simApps = mutableMapOf<String, List<SimulatorApp>>() // udid -> installed user apps
+    private var scanCount = 0L
 
     fun start() {
         scope.launch(Dispatchers.IO) {
             while (isActive) {
-                runCatching { scan() }.onFailure { _status.value = "adb error: ${it.message}" }
+                runCatching { scan() }.onFailure { _status.value = "Error: ${it.message}" }
+                scanCount++
                 delay(2_000)
             }
         }
     }
 
     private suspend fun scan() {
-        val adb = adb ?: run {
-            _status.value = "adb not found. Set ANDROID_HOME or add platform-tools to PATH."
-            return
-        }
-        val devices = adb.devices()
-        _devices.value = devices
-        _status.value = when (devices.size) {
-            0 -> "No devices connected"
-            1 -> "1 device"
-            else -> "${devices.size} devices"
-        }
+        val androidDevices = adb?.let { scanAndroid(it) }.orEmpty()
+        val sims = simctl?.let { runCatching { scanSimulators(it) }.getOrDefault(emptyList()) }.orEmpty()
 
+        _devices.value = androidDevices.map { DeviceRef(it, deviceLabels[it] ?: it, isIos = false) } +
+            sims.map { DeviceRef(it.udid, it.label, isIos = true) }
+
+        val count = androidDevices.size + sims.size
+        _status.value = when {
+            adb == null && simctl == null -> "adb not found. Set ANDROID_HOME or add platform-tools to PATH."
+            count == 0 -> if (simctl != null) "No devices or Simulators" else "No devices connected"
+            count == 1 -> "1 device"
+            else -> "$count devices"
+        }
+        publish()
+    }
+
+    // ---- Android ----
+
+    private suspend fun scanAndroid(adb: Adb): List<String> {
+        val devices = adb.devices()
         forwards.keys.filter { it.substringBefore('#') !in devices }.forEach { forwards.remove(it) }
 
         val ports = PeekrProtocol.DEFAULT_PORT until PeekrProtocol.DEFAULT_PORT + PeekrProtocol.PORT_RANGE
         for (serial in devices) {
+            deviceLabels.getOrPut(serial) { adb.shell(serial, "getprop ro.product.model").trim().ifEmpty { serial } }
             for (port in ports) {
                 val key = "$serial#$port"
                 val existing = slots[key]
@@ -89,7 +108,7 @@ class DeviceManager(private val scope: CoroutineScope) {
             }
             runCatching { discoverDebuggableApps(adb, serial) }
         }
-        publish()
+        return devices
     }
 
     /** Lists running processes and starts an adb-only session for each debuggable app. */
@@ -111,14 +130,48 @@ class DeviceManager(private val scope: CoroutineScope) {
 
             val sessionKey = "adb:$serial:$pkg"
             if (sessionKey !in adbSessions) {
-                val label = deviceLabels.getOrPut(serial) { adb.shell(serial, "getprop ro.product.model").trim().ifEmpty { serial } }
-                adbSessions[sessionKey] = AdbAppSession(adb, serial, pkg, label, scope).also { it.start() }
+                adbSessions[sessionKey] = AdbAppSession(adb, serial, pkg, deviceLabels[serial] ?: serial, scope).also { it.start() }
             }
         }
     }
 
-    /** Device-wide settings for [serial], or null when adb isn't available. */
+    // ---- iOS Simulators ----
+
+    private fun scanSimulators(simctl: Simctl): List<Simulator> {
+        val booted = simctl.bootedSimulators()
+        booted.forEach { simulators[it.udid] = it }
+        for (sim in booted) {
+            // The installed-app list changes rarely and costs more to read: refresh every ~10 seconds.
+            val apps = if (sim.udid !in simApps || scanCount % 5 == 0L) {
+                simctl.userApps(sim.udid).also { simApps[sim.udid] = it }
+            } else {
+                simApps.getValue(sim.udid)
+            }
+            val running = runCatching { simctl.runningBundleIds(sim.udid) }.getOrDefault(emptySet())
+            for (app in apps) {
+                val key = "ios:${sim.udid}:${app.bundleId}"
+                val session = simSessions.getOrPut(key) { SimulatorAppSession(simctl, sim, app, scope).also { it.start() } }
+                session.setRunning(app.bundleId in running)
+            }
+        }
+        // Apps on Simulators that were shut down stay listed, greyed out.
+        val bootedIds = booted.map { it.udid }.toSet()
+        simSessions.values.filter { it.serial !in bootedIds }.forEach { it.setRunning(false) }
+        return booted
+    }
+
+    /** Device-wide settings for an Android device, or null when adb isn't available. */
     fun deviceControls(serial: String): DeviceControls? = adb?.let { DeviceControls(it, serial) }
+
+    /** Toggles and actions for a booted Simulator. */
+    fun simulatorControls(udid: String): SimulatorControls? {
+        val simctl = simctl ?: return null
+        val sim = simulators[udid] ?: return null
+        return SimulatorControls(simctl, sim)
+    }
+
+    /** (bundle id, display name) of the apps installed on a Simulator, e.g. for sending pushes. */
+    fun simulatorApps(udid: String): List<Pair<String, String>> = simApps[udid].orEmpty().map { it.bundleId to it.displayName }
 
     private fun publish() {
         val sdk = slots.values.toList()
@@ -126,12 +179,15 @@ class DeviceManager(private val scope: CoroutineScope) {
         // An app with the SDK connected is shown once, as the SDK entry (it can do everything adb-only can).
         val sdkApps = sdk.filter { it.status.value == AppConnection.Status.CONNECTED }.map { "${it.serial}|${it.packageName}" }.toSet()
         val adbOnly = adbSessions.values.filter { "${it.serial}|${it.packageName}" !in sdkApps }
-        _targets.value = sdk + adbOnly
+        // Running Simulator apps first, so the one you just launched is easy to find.
+        val ios = simSessions.values.sortedByDescending { it.isAlive.value }
+        _targets.value = sdk + adbOnly + ios
     }
 
     fun shutdown() {
         slots.values.forEach { it.close() }
         adbSessions.values.forEach { it.close() }
+        simSessions.values.forEach { it.close() }
         adb?.let { a -> forwards.forEach { (key, local) -> a.removeForward(key.substringBefore('#'), local) } }
         scope.cancel()
     }
