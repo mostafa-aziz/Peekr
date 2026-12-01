@@ -2,7 +2,7 @@ name: Release
 
 # Push a tag like v0.2.0 to publish the libraries to GitHub Packages and ship a
 # desktop update: installed copies of Peekr pick it up on their next launch.
-# Needs repo secrets CONVEYOR_SIGNING_KEY and CONVEYOR_PASSPHRASE (see README, "Releasing").
+# Needs the repo secret CONVEYOR_SIGNING_KEY (see README, "One-time setup: the signing key").
 on:
   push:
     tags: ['v*']
@@ -55,10 +55,8 @@ jobs:
         env:
           # Uploads the release and the gh-pages download site.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CONVEYOR_PASSPHRASE: ${{ secrets.CONVEYOR_PASSPHRASE }}
         with:
           command: make copied-site
-          # Root signing key: every update must be signed with the same key. Keep a backup.
+          # Root signing key (no passphrase): every update must be signed with the same key. Keep a backup.
           signing_key: ${{ secrets.CONVEYOR_SIGNING_KEY }}
-          extra_flags: --passphrase=env:CONVEYOR_PASSPHRASE
           agree_to_license: 1

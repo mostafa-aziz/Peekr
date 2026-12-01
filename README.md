@@ -141,17 +141,15 @@ For a quick local executable without Conveyor, run `./gradlew :desktop:createDis
 
 Every update must be signed with the same **root key**, so generate it once and keep it safe. **If it's lost, installed copies can't receive updates and everyone has to reinstall.**
 
-1. Install Conveyor from [its download page](https://downloads.hydraulic.dev/conveyor/download.html) and run this in a normal terminal. It asks you to choose a passphrase:
+1. Install Conveyor from [its download page](https://downloads.hydraulic.dev/conveyor/download.html) and run this in a normal terminal. When it asks for a passphrase, press Enter for none:
 
    ```bash
    conveyor keys generate
    ```
 
    It prints where it saved `defaults.conf`. That file holds the key as `app.signing-key = "..."`.
-2. Add two repository secrets (Settings → Secrets and variables → Actions), or use `gh secret set NAME`, which prompts for the value:
-   - `CONVEYOR_SIGNING_KEY`: the value of `app.signing-key`, without the quotes
-   - `CONVEYOR_PASSPHRASE`: the passphrase you chose
-3. Back up `defaults.conf` and the passphrase, e.g. in a password manager. Never commit either one.
+2. Add the repository secret `CONVEYOR_SIGNING_KEY` (Settings → Secrets and variables → Actions, or run `gh secret set CONVEYOR_SIGNING_KEY`, which prompts for the value). Use the value of `app.signing-key`, without the quotes.
+3. Back up `defaults.conf`, e.g. in a password manager. Never commit it. Without a passphrase, the key in that file is all anyone needs to sign Peekr updates.
 
 Building with Conveyor on Windows needs Developer Mode, because Conveyor uses symlinks. CI builds on Linux, so you don't need it for releases.
 
