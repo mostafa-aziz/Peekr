@@ -32,6 +32,12 @@ subprojects {
             publications.withType<MavenPublication>().configureEach {
                 pom {
                     url.set("https://github.com/mostafa-aziz/Peekr")
+                    licenses {
+                        license {
+                            name.set("Apache-2.0")
+                            url.set("https://www.apache.org/licenses/LICENSE-2.0")
+                        }
+                    }
                     scm { url.set("https://github.com/mostafa-aziz/Peekr") }
                 }
             }

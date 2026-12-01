@@ -6,6 +6,8 @@ A desktop debugging companion for Android apps, built as a lightweight replaceme
 - **Debug-only.** Release builds use a no-op artifact with the same API.
 - **Local only.** The SDK binds to `127.0.0.1` on the device, and the desktop app reaches it through `adb forward`. Nothing is exposed on the network.
 
+The desktop app is packaged and auto-updated with [**Conveyor** by Hydraulic](https://www.hydraulic.dev/), which is free for open-source projects. Thanks, Hydraulic!
+
 ## Plugins
 
 | Plugin | What it does |
@@ -46,7 +48,7 @@ The libraries are published to **GitHub Packages** (private). GitHub requires a 
 **1. Create a token.** Use a *classic* personal access token with the `read:packages` scope; fine-grained tokens don't work with the Maven registry. Put it in `~/.gradle/gradle.properties`, not in the project:
 
 ```properties
-gpr.user=mostafa-aziz
+gpr.user=your-github-username
 gpr.key=ghp_your_token_here
 ```
 
@@ -176,3 +178,11 @@ zipalign -c -P 16 -v 4 sample/build/outputs/apk/debug/sample-debug.apk
 ```
 
 The sample APK contains no `lib/` directory at all.
+
+## License
+
+Copyright 2026 Mostafa Salah Aziz
+
+Licensed under the [Apache License, Version 2.0](LICENSE). You may not use this project except in compliance with the License. Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND.
+
+Desktop packaging and updates are by [Conveyor](https://www.hydraulic.dev/) from Hydraulic Software, used under its free license for open-source projects.
