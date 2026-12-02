@@ -1,4 +1,11 @@
 [versions]
+# Oldest Kotlin an app using the Peekr SDK can be on. The published libraries (peekr, peekr-noop,
+# peekr-protocol) are compiled for it and depend on its standard library, whatever Kotlin we build
+# with; raising it drops support for apps on older Kotlin. sdk-compat-check/ builds an app with this
+# Kotlin (via the AGP below, whose built-in Kotlin matches) in CI. Deliberately not referenced by
+# any library or plugin entry, so Dependabot leaves both alone.
+sdk-kotlin = "2.2.10"
+sdk-compat-agp = "9.1.0"
 agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.14"

@@ -29,6 +29,12 @@ jobs:
       - name: Build
         run: ./gradlew build --stacktrace
 
+      # Apps on older Kotlin must still be able to use the SDK (see sdk-compat-check/).
+      - name: SDK works in an app on the oldest supported Kotlin
+        run: |
+          ./gradlew publishToMavenLocal -Ppeekr.version=0.0.0-compat --stacktrace
+          ./gradlew -p sdk-compat-check :app:assembleDebug -PpeekrVersion=0.0.0-compat --stacktrace
+
       - name: 16 KB page-size check
         run: |
           scripts/check-16kb.sh \
