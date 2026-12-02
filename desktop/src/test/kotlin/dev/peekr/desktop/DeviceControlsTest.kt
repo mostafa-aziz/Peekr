@@ -2,10 +2,12 @@ package dev.peekr.desktop
 
 import dev.peekr.desktop.connection.Adb
 import dev.peekr.desktop.connection.DeviceControls
+import dev.peekr.desktop.connection.CaptureSettings
 import dev.peekr.desktop.connection.DeviceState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * Flips every device toggle, checks the device reports the new value, then restores the original.
@@ -70,6 +72,78 @@ class DeviceControlsTest {
         original.mobileData?.let { data -> roundTrip("mobile data", { it.mobileData }, controls::setMobileData, !data, data) }
 
         println("After: ${controls.read()}")
+    }
+
+    @Test
+    fun capturesSaveToTheChosenFolders() {
+        if (System.getenv("PEEKR_E2E") != "1") return println("Skipping capture test (set PEEKR_E2E=1)")
+        val adb = assertNotNull(Adb.locate(), "adb not found")
+        val controls = DeviceControls(adb, adb.devices().first(), "Test device")
+        val desktop = dev.peekr.desktop.connection.desktopFolder()
+        // Remember the user's own choices so the test leaves them as they were.
+        val shotsBefore = CaptureSettings.screenshotFolder.value.takeIf { it != desktop }
+        val videosBefore = CaptureSettings.recordingFolder.value.takeIf { it != desktop }
+        val shots = java.nio.file.Files.createTempDirectory("peekr-shots").toFile()
+        val videos = java.nio.file.Files.createTempDirectory("peekr-videos").toFile()
+        try {
+            CaptureSettings.setScreenshotFolder(shots)
+            CaptureSettings.setRecordingFolder(videos)
+            val png = controls.screenshot()
+            assertEquals(shots, png.parentFile)
+            assertTrue(png.name.startsWith("Peekr Test device ") && png.length() > 1_000, png.name)
+
+            controls.startRecording()
+            Thread.sleep(3_000)
+            val mp4 = controls.stopRecording()
+            assertEquals(videos, mp4.parentFile)
+            assertTrue(mp4.length() > 1_000, "recording size ${mp4.length()}")
+            println("Capture: ${png.absolutePath} (${png.length()} B), ${mp4.absolutePath} (${mp4.length()} B)")
+
+            // A folder that disappears falls back to the Desktop.
+            val gone = java.nio.file.Files.createTempDirectory("peekr-gone").toFile()
+            gone.delete()
+            CaptureSettings.setScreenshotFolder(gone)
+            assertEquals(desktop, CaptureSettings.screenshotFolder.value)
+        } finally {
+            CaptureSettings.setScreenshotFolder(shotsBefore)
+            CaptureSettings.setRecordingFolder(videosBefore)
+            shots.deleteRecursively()
+            videos.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resetAllRestoresDefaults() {
+        if (System.getenv("PEEKR_E2E") != "1") return println("Skipping reset test (set PEEKR_E2E=1)")
+        val adb = assertNotNull(Adb.locate(), "adb not found")
+        val controls = DeviceControls(adb, adb.devices().first())
+        check(!controls.isWireless) { "Refusing to toggle Wi-Fi/airplane mode over wireless adb" }
+
+        // Move away from the defaults, including the GPS position, then reset everything at once.
+        val physical = assertNotNull(controls.read().physicalDensity)
+        controls.setDarkMode(true)
+        controls.setFontScale(1.3f)
+        controls.setDensity((physical * 1.2f).toInt())
+        controls.setAnimationScale(0f)
+        controls.setLayoutBounds(true)
+        controls.setShowTaps(true)
+        controls.setMobileData(false)
+        if (controls.isEmulator) controls.setLocation(35.6762, 139.6503)
+        println("Changed: ${controls.read()}")
+
+        controls.resetAll()
+        val reset = assertNotNull(waitFor { it.darkMode == false && it.density == physical && it.mobileData == true })
+        println("Reset: $reset")
+        assertEquals(false, reset.darkMode)
+        assertEquals(1f, reset.fontScale)
+        if (reset.sdkInt >= 31) assertEquals(false, reset.boldText)
+        assertEquals(physical, reset.density)
+        assertEquals(false, reset.airplaneMode)
+        assertEquals(true, reset.wifi)
+        assertEquals(true, reset.mobileData)
+        assertEquals(1f, reset.animationScale)
+        assertEquals(false, reset.layoutBounds)
+        assertEquals(false, reset.showTaps)
     }
 
     private fun waitFor(timeoutMs: Long = 8_000, condition: (DeviceState) -> Boolean): DeviceState? {

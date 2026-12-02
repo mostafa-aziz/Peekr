@@ -169,15 +169,30 @@ class DeviceManager(private val scope: CoroutineScope) : ReportDeviceInfo {
         return booted
     }
 
-    /** Device-wide settings for an Android device, or null when adb isn't available. */
-    fun deviceControls(serial: String): DeviceControls? = adb?.let { DeviceControls(it, serial) }
+    private val androidControls = mutableMapOf<String, DeviceControls>()
+    private val simControls = mutableMapOf<String, SimulatorControls>()
 
-    /** Toggles and actions for a booted Simulator. */
+    /**
+     * Device-wide settings and capture for an Android device, or null when adb isn't available.
+     * One instance per device, so a recording keeps going when you switch screens.
+     */
+    @Synchronized
+    fun deviceControls(serial: String): DeviceControls? {
+        val adb = adb ?: return null
+        return androidControls.getOrPut(serial) { DeviceControls(adb, serial, deviceLabels[serial] ?: serial) }
+    }
+
+    /** Toggles, actions and capture for a booted Simulator (one instance per Simulator). */
+    @Synchronized
     fun simulatorControls(udid: String): SimulatorControls? {
         val simctl = simctl ?: return null
         val sim = simulators[udid] ?: return null
-        return SimulatorControls(simctl, sim)
+        return simControls.getOrPut(udid) { SimulatorControls(simctl, sim) }
     }
+
+    /** Screenshots and recordings for a device or Simulator. */
+    fun capture(device: DeviceRef): ScreenCapture? =
+        if (device.isIos) simulatorControls(device.id) else deviceControls(device.id)
 
     /** Restart, clear data and permissions for [target], or null when the needed tool (adb/simctl) is missing. */
     fun appActions(target: AppTarget): AppActions? = when (target) {

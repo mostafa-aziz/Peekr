@@ -56,6 +56,7 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 | ![Preferences](docs/screenshots/preferences.png) **Preferences**, edited live | ![App controls](docs/screenshots/app-controls.png) **App controls**: restart, clear data, permissions, language |
 | ![Performance](docs/screenshots/performance.png) **Performance**: memory, CPU and janky frames | ![Side by side](docs/screenshots/side-by-side.png) **Side by side**: two apps or screens at once |
 | ![Background work](docs/screenshots/background-work.png) **Background work**: WorkManager and JobScheduler, run now | ![Bug report](docs/screenshots/bug-report.png) **Bug report** opened from a `.peekr` file |
+| ![Capture](docs/screenshots/capture.png) **Capture**: screenshots and recordings, saved where you choose | |
 
 ## Features
 
@@ -80,13 +81,17 @@ Without the SDK, Peekr inspects any *debuggable* app (anything you run from Andr
 |---|---|
 | Appearance | Dark theme, font size (0.85×–2×), bold text (API 31+), display size |
 | Connectivity | Airplane mode, Wi-Fi, mobile data |
-| Location | Fake GPS position: city presets or your own coordinates (emulators only) |
+| Location | Fake GPS position: city presets or your own coordinates, and **Off** to go back to the emulator's default (emulators only) |
 | Developer | Animation speed (off–5×), show layout bounds, show taps |
-| Capture | Screenshots and screen recordings saved to your Desktop; open deep links |
+| Deep links | Open any URL or deep link the way tapping a link would |
 
 ### Bug reports
 
 **Bug report** (bottom of the sidebar) saves one `.peekr` file with what Peekr has for the selected app: logs, network calls, crashes, preferences, feature flag overrides, the app version, the device and a screenshot, plus a note on what went wrong. Attach it to a ticket. Whoever receives it opens it with **Open…** and browses it like a live app, read-only, with the note and screenshot above every screen. It works for Android (with or without the SDK) and iOS Simulator apps. Reports can contain personal data from the app, so share them like you'd share logs.
+
+**Reset all** puts every toggle back to Android's default in one go, including the GPS position.
+
+**Capture** (also under Device) takes screenshots and screen recordings, with a preview of the last screenshot and buttons to open it or show it in its folder. Choose a folder for screenshots and one for recordings; Peekr remembers them (the Desktop is the default).
 
 **Side by side** (next to "Apps" in the sidebar) splits the window into two panes, each with its own app and screen, for example Android and iOS logs of the same flow.
 
@@ -108,7 +113,7 @@ On a Mac with Xcode, Peekr finds every booted iOS Simulator and lists the apps i
 | Background work | ❌ BGTaskScheduler can't be read from outside the app |
 | Network / Mocks | ❌ not yet |
 
-The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location (presets or your own coordinates), deep links, screenshots and screen recordings to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
+The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location (presets or your own coordinates), deep links and **push notifications** with a JSON editor, plus **Reset all**. **Device → Capture** takes screenshots and screen recordings of the Simulator. Physical iPhones aren't supported yet.
 
 There's a sample app in [`ios-sample/`](ios-sample): run `brew install xcodegen && xcodegen generate` there, then open `PeekrSampleIOS.xcodeproj`.
 
@@ -167,8 +172,8 @@ Add the SDK for network inspection, mocks, database writes and live preference e
 
 ```kotlin
 dependencies {
-    debugImplementation("io.github.mostafa-aziz:peekr:0.7.0")
-    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.7.0")
+    debugImplementation("io.github.mostafa-aziz:peekr:0.7.1")
+    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.7.1")
 }
 ```
 

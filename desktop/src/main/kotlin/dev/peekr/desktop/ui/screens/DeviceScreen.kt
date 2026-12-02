@@ -44,6 +44,7 @@ import dev.peekr.desktop.ui.Pill
 import dev.peekr.desktop.ui.SectionLabel
 import dev.peekr.desktop.ui.SmallButton
 import dev.peekr.desktop.ui.Toolbar
+import dev.peekr.desktop.ui.WithTooltip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,15 +66,14 @@ fun DeviceScreen(controls: DeviceControls?) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var recording by remember { mutableStateOf(controls.isRecording) }
     var url by remember { mutableStateOf("") }
+    var resets by remember { mutableStateOf(0) }
 
-    /** Screenshots, recordings and deep links: report the result instead of re-reading settings. */
+    /** Location and deep links: report the result instead of re-reading settings. */
     fun capture(action: DeviceControls.() -> String) = scope.launch {
         runCatching { withContext(Dispatchers.IO) { controls.action() } }
             .onSuccess { message = it; error = null }
             .onFailure { error = it.message; message = null }
-        recording = controls.isRecording
     }
 
     fun refresh() = scope.launch {
@@ -103,11 +103,10 @@ fun DeviceScreen(controls: DeviceControls?) {
             )
             Spacer(Modifier.weight(1f))
             if (busy) Text("Applying…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SmallButton("Screenshot") { capture { "Saved ${screenshot().name} to your Desktop" } }
-            if (recording) {
-                SmallButton("● Stop & save recording") { capture { "Saved ${stopRecording().name} to your Desktop" } }
-            } else {
-                SmallButton("Record screen") { capture { startRecording(); "Recording… (Android stops after 3 minutes)" } }
+            WithTooltip("Put every toggle below back to Android's default" + if (controls.isEmulator) ", including the GPS position" else "") {
+                SmallButton("Reset all", enabled = !busy) {
+                    apply { resetAll() }.invokeOnCompletion { resets++; if (error == null) message = "All toggles reset to their defaults" }
+                }
             }
             SmallButton("Refresh") { refresh() }
         }
@@ -174,8 +173,16 @@ fun DeviceScreen(controls: DeviceControls?) {
 
             Section("Location") {
                 if (controls.isEmulator) {
-                    LocationPicker(enabled = !busy, allowOff = false) { name, latLon ->
-                        capture { setLocation(latLon!!.first, latLon.second); "GPS moved to $name" }
+                    LocationPicker(
+                        enabled = !busy,
+                        offLabel = "Off",
+                        offHint = "Back to the emulator's own default position (Mountain View)",
+                        resetKey = resets,
+                    ) { name, latLon ->
+                        capture {
+                            if (latLon == null) { resetLocation(); "GPS back to the emulator's default position" }
+                            else { setLocation(latLon.first, latLon.second); "GPS moved to $name" }
+                        }
                     }
                 } else {
                     Note("A fake GPS position can only be set on an emulator. On a phone, use a mock-location app from Developer options.")
@@ -284,12 +291,12 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf<SimulatorState?>(null) }
     var statusBar by remember { mutableStateOf(controls.statusBarOverridden) }
-    var recording by remember { mutableStateOf(controls.isRecording) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var pushApp by remember { mutableStateOf(apps.firstOrNull()?.first) }
     var url by remember { mutableStateOf("") }
+    var resets by remember { mutableStateOf(0) }
 
     fun apply(done: String? = null, action: SimulatorControls.() -> Unit) = scope.launch {
         busy = true
@@ -310,11 +317,10 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
             Text(controls.simulator.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             if (busy) Text("Applying…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SmallButton("Screenshot to Desktop") { apply("Screenshot saved to your Desktop") { screenshot() } }
-            if (recording) {
-                SmallButton("● Stop & save recording") { apply("Recording saved to your Desktop") { stopRecording() }.invokeOnCompletion { recording = controls.isRecording } }
-            } else {
-                SmallButton("Record screen") { apply("Recording… press Stop to save it") { startRecording() }.invokeOnCompletion { recording = controls.isRecording } }
+            WithTooltip("Light mode, default text size, normal contrast, real status bar and no simulated location") {
+                SmallButton("Reset all", enabled = !busy) {
+                    apply("All toggles reset to their defaults") { resetAll() }.invokeOnCompletion { resets++ }
+                }
             }
         }
         error?.let { ErrorText(it) }
@@ -345,7 +351,7 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
             }
 
             Section("Location") {
-                LocationPicker(enabled = !busy, allowOff = true) { name, latLon ->
+                LocationPicker(enabled = !busy, offLabel = "Off", offHint = "No simulated location", resetKey = resets) { name, latLon ->
                     apply(if (latLon == null) "Location cleared" else "Location set to $name") { setLocation(latLon) }
                 }
             }

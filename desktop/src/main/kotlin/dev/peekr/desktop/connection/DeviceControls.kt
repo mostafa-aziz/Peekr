@@ -24,7 +24,7 @@ data class DeviceState(
     val showTaps: Boolean?,
 )
 
-class DeviceControls(private val adb: Adb, val serial: String) {
+class DeviceControls(private val adb: Adb, val serial: String, override val deviceName: String = serial) : ScreenCapture {
 
     /** Wireless adb goes through Wi-Fi, so turning off Wi-Fi or enabling airplane mode drops the connection. */
     val isWireless: Boolean get() = ':' in serial || serial.startsWith("adb-")
@@ -96,6 +96,38 @@ class DeviceControls(private val adb: Adb, val serial: String) {
     /** Only emulators accept a fake GPS position from adb; real phones need a mock-location app. */
     val isEmulator: Boolean get() = serial.startsWith("emulator-")
 
+    /**
+     * Puts every toggle on this screen back to Android's default: light theme, normal font and
+     * display size, radios on, normal animations, no layout bounds or taps, and (on an emulator)
+     * the default GPS position.
+     */
+    fun resetAll() {
+        shell(
+            listOf(
+                "cmd uimode night no",
+                "settings put system font_scale 1.0",
+                "settings put secure font_weight_adjustment 0",
+                "wm density reset",
+                "cmd connectivity airplane-mode disable",
+                "svc wifi enable",
+                "svc data enable",
+                "settings put global window_animation_scale 1",
+                "settings put global transition_animation_scale 1",
+                "settings put global animator_duration_scale 1",
+                "setprop debug.layout false",
+                "service call activity $SYSPROPS_TRANSACTION",
+                "settings put system show_touches 0",
+            ).joinToString("; "),
+        )
+        if (isEmulator) resetLocation()
+    }
+
+    /**
+     * The emulator can't "clear" a fake position, only move it, so this moves it back to where
+     * a fresh emulator starts (Google's campus in Mountain View).
+     */
+    fun resetLocation() = setLocation(DEFAULT_EMULATOR_LOCATION.first, DEFAULT_EMULATOR_LOCATION.second)
+
     /** Moves the emulator's GPS. `geo fix` takes longitude first. */
     fun setLocation(lat: Double, lon: Double) {
         val out = adb.run("-s", serial, "emu", "geo", "fix", lon.toString(), lat.toString()).trim()
@@ -107,28 +139,29 @@ class DeviceControls(private val adb: Adb, val serial: String) {
     // ---- capture and deep links ----
 
     @Volatile private var recorder: Process? = null
-    val isRecording: Boolean get() = recorder?.isAlive == true
+    override val isRecording: Boolean get() = recorder?.isAlive == true
+    override val recordingNote = "Android stops a recording after 3 minutes."
 
-    /** Saves a PNG screenshot to the Desktop. */
-    fun screenshot(): File {
-        val file = desktopFile("png")
+    /** Saves a PNG screenshot to the screenshot folder. */
+    override fun screenshot(): File {
+        val file = CaptureSettings.newScreenshotFile(deviceName, now())
         check(adb.execOutToFile(serial, "screencap -p", file) && file.length() > 0) { "Couldn't take a screenshot" }
         return file
     }
 
     /** Starts `screenrecord` on the device (Android stops it automatically after 3 minutes). */
-    fun startRecording() {
+    override fun startRecording() {
         shell("rm -f $RECORDING")
         recorder = adb.start("-s", serial, "shell", "screenrecord", "--bit-rate", "8000000", RECORDING)
     }
 
-    /** Stops recording cleanly (SIGINT finalizes the MP4) and saves it to the Desktop. */
-    fun stopRecording(): File {
+    /** Stops recording cleanly (SIGINT finalizes the MP4) and saves it to the recording folder. */
+    override fun stopRecording(): File {
         shell("pkill -INT screenrecord")
         recorder?.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
         recorder = null
         Thread.sleep(500)
-        val file = desktopFile("mp4")
+        val file = CaptureSettings.newRecordingFile(deviceName, now())
         adb.execOutToFile(serial, "cat $RECORDING", file)
         shell("rm -f $RECORDING")
         check(file.length() > 0) { "The recording was empty" }
@@ -141,15 +174,17 @@ class DeviceControls(private val adb: Adb, val serial: String) {
         check(!out.contains("Error")) { out.lines().first { it.contains("Error") }.trim() }
     }
 
-    private fun desktopFile(extension: String): File =
-        File(desktopFolder(), "Peekr ${LocalDateTime.now().format(FILE_TIME)}.$extension")
+    private fun now(): String = LocalDateTime.now().format(FILE_TIME)
 
-    private companion object {
-        const val RECORDING = "/sdcard/peekr-recording.mp4"
-        val FILE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd 'at' HH.mm.ss")
-        const val MARKER = "@@PEEKR@@"
+    companion object {
+        /** Where a fresh Android emulator reports itself. */
+        val DEFAULT_EMULATOR_LOCATION = 37.4219983 to -122.084
+
+        private const val RECORDING = "/sdcard/peekr-recording.mp4"
+        private val FILE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd 'at' HH.mm.ss")
+        private const val MARKER = "@@PEEKR@@"
         // IBinder.SYSPROPS_TRANSACTION ('_SPR'): asks every process to re-read system properties.
-        const val SYSPROPS_TRANSACTION = 1599295570
+        private const val SYSPROPS_TRANSACTION = 1599295570
     }
 }
 

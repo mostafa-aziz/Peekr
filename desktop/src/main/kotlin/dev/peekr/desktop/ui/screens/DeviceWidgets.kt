@@ -23,6 +23,7 @@ import dev.peekr.desktop.connection.SimulatorControls
 import dev.peekr.desktop.ui.CompactTextField
 import dev.peekr.desktop.ui.Pill
 import dev.peekr.desktop.ui.SmallButton
+import dev.peekr.desktop.ui.WithTooltip
 import kotlinx.serialization.json.Json
 
 /** "52.37, 4.90" (or with a space instead of the comma) to a lat/lon pair, if both are in range. */
@@ -34,18 +35,34 @@ internal fun parseLatLon(text: String): Pair<Double, Double>? {
     return lat to lon
 }
 
-/** City presets plus a "lat, lon" field. [onPick] gets null coordinates for "Off". */
+/**
+ * City presets plus a "lat, lon" field. [onPick] gets null coordinates for [offLabel], which
+ * clears the simulated position; tapping the selected city again does the same.
+ * A new [resetKey] (e.g. after "Reset all") shows the position as off again.
+ */
 @Composable
-internal fun LocationPicker(enabled: Boolean, allowOff: Boolean, onPick: (name: String, latLon: Pair<Double, Double>?) -> Unit) {
-    var selected by remember { mutableStateOf<String?>(null) }
+internal fun LocationPicker(
+    enabled: Boolean,
+    offLabel: String,
+    offHint: String,
+    resetKey: Int = 0,
+    onPick: (name: String, latLon: Pair<Double, Double>?) -> Unit,
+) {
+    var selected by remember(resetKey) { mutableStateOf<String?>(if (resetKey > 0) offLabel else null) }
+    fun turnOff() { selected = offLabel; onPick(offLabel, null) }
     var custom by remember { mutableStateOf("") }
     val parsed = parseLatLon(custom)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Simulated GPS position: what apps get from the location APIs", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (allowOff) Pill("Off", selected = selected == "Off") { if (enabled) { selected = "Off"; onPick("Off", null) } }
+            WithTooltip(offHint) {
+                Pill(offLabel, selected = selected == offLabel) { if (enabled) turnOff() }
+            }
             SimulatorControls.LOCATIONS.forEach { (name, latLon) ->
-                Pill(name, selected = selected == name) { if (enabled) { selected = name; onPick(name, latLon) } }
+                Pill(name, selected = selected == name) {
+                    if (!enabled) return@Pill
+                    if (selected == name) turnOff() else { selected = name; onPick(name, latLon) }
+                }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SwapVert
@@ -75,6 +77,7 @@ import dev.peekr.desktop.ui.screens.NetworkScreen
 import dev.peekr.desktop.ui.screens.PreferencesScreen
 import dev.peekr.desktop.ui.screens.PerformanceScreen
 import dev.peekr.desktop.ui.screens.BackgroundWorkScreen
+import dev.peekr.desktop.ui.screens.CaptureScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen as NetworkCallsScreen
 import dev.peekr.desktop.report.ReportTarget
 
@@ -106,6 +109,7 @@ enum class Screen(
 
     // Device-wide, driven over adb rather than the SDK.
     DeviceToggles("Device toggles", Icons.Outlined.PhoneAndroid, deviceLevel = true),
+    Capture("Capture", Icons.Outlined.PhotoCamera, deviceLevel = true),
 }
 
 @Composable
@@ -238,7 +242,7 @@ private fun ContentPane(
     screen: Screen,
     onScreen: (Screen) -> Unit,
 ) {
-    if (selected is ReportTarget && screen != Screen.DeviceToggles) {
+    if (selected is ReportTarget && !screen.deviceLevel) {
         Column(Modifier.fillMaxSize()) {
             ReportBanner(selected) { manager.closeReport(selected) }
             Box(Modifier.weight(1f)) {
@@ -262,6 +266,10 @@ private fun ContentPane(
     // Device toggles only need a device (or Simulator), not an app.
     val device = devices.firstOrNull { it.id == selected?.serial } ?: devices.firstOrNull()
     when {
+        screen == Screen.Capture && device != null -> key(device.id) {
+            CaptureScreen(remember(device.id) { manager.capture(device) }, device.label)
+        }
+
         screen == Screen.DeviceToggles && device != null -> key(device.id) {
             if (device.isIos) {
                 val controls = remember(device.id) { manager.simulatorControls(device.id) }
@@ -312,7 +320,7 @@ private fun ContentPane(
                 Screen.BackgroundWork -> BackgroundWorkScreen(remember(selected.key) { manager.backgroundWork(selected) })
                 Screen.FeatureFlags -> FlagsScreen(selected)
                 Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
-                Screen.DeviceToggles -> Unit // handled above
+                Screen.DeviceToggles, Screen.Capture -> Unit // handled above
             }
         }
     }
@@ -354,7 +362,8 @@ private fun Sidebar(
             Text("Peekr", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp))
         }
 
-        // Everything but the bottom buttons; the app list gets whatever height is left.
+        // Everything but the bottom buttons. The app list takes the height that's left (at least one
+        // row) and scrolls on its own, so the plugin and device entries always stay in view.
         Column(Modifier.weight(1f)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Apps", Modifier.weight(1f))
@@ -365,14 +374,14 @@ private fun Sidebar(
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { onSplit(!split) }.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f, fill = false).heightIn(min = 56.dp).verticalScroll(rememberScrollState())) {
             if (targets.isEmpty()) {
                 Text("None yet", color = colors.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             targets.forEach { target -> AppRow(target, target == selected) { onSelect(target) } }
         }
 
-        SectionLabel("Plugins", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
+        SectionLabel("Plugins", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
         Screen.entries.filterNot { it.deviceLevel }.forEach { item ->
             NavItem(
                 item,
@@ -391,7 +400,7 @@ private fun Sidebar(
             ) { onScreen(item) }
         }
 
-        SectionLabel("Device", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
+        SectionLabel("Device", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
         Screen.entries.filter { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
 
         }
@@ -461,7 +470,7 @@ private fun NavItem(item: Screen, isSelected: Boolean, dimmed: Boolean = false, 
             .clip(RoundedCornerShape(6.dp))
             .background(if (isSelected) PeekrPalette.selection else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))

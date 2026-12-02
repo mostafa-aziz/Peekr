@@ -7,6 +7,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.use
 import dev.peekr.desktop.connection.Adb
+import dev.peekr.desktop.connection.CaptureSettings
+import dev.peekr.desktop.connection.desktopFolder
 import dev.peekr.desktop.connection.DeviceManager
 import dev.peekr.desktop.flags.FlagOverrides
 import dev.peekr.desktop.report.BugReports
@@ -34,7 +36,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalComposeUiApi::class)
 class DocsScreenshotTest {
     private val pkg = "dev.peekr.sample"
-    private val scale = 1.5f // 1400x900 window rendered at 2100x1350
+    private val scale = 1.5f // 1400x960 window rendered at 2100x1440
 
     @Test
     fun renderReadmeScreenshots() {
@@ -67,7 +69,7 @@ class DocsScreenshotTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val manager = DeviceManager(scope).also { it.start() }
         try {
-            ImageComposeScene(width = (1400 * scale).toInt(), height = (900 * scale).toInt(), density = Density(scale)) {
+            ImageComposeScene(width = (1400 * scale).toInt(), height = (960 * scale).toInt(), density = Density(scale)) {
                 PeekrTheme { App(manager) } // no updater: hides the "running from source" note
             }.use { scene ->
                 var time = 0L
@@ -87,8 +89,14 @@ class DocsScreenshotTest {
                     File(outDir, "$name.png").writeBytes(scene.render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes)
                     println("Saved $name.png")
                 }
-                fun sidebar(index: Int) = click(60f, 224f + index * 42f)
-                fun appRow(index: Int) = click(120f, 115f + index * 49f) // app rows under the "Apps" label
+                // Sidebar geometry (dp, 960-tall window): app rows are 66 tall from y=93 and the menu sits
+                // below them, so it moves down with every other running app or opened report, until the
+                // app list fills the free space (~157 dp here, so 3 rows) and scrolls instead.
+                fun appRows() = (manager.targets.value.size + manager.reports.value.size).coerceAtLeast(1)
+                fun navY(index: Int) = 221f + minOf((appRows() - 1) * 66f, 157f) + index * 38.7f
+                fun sidebar(index: Int) = click(60f, navY(index))
+                fun device(index: Int) = click(60f, navY(9) + 80f + index * 38.7f) // below the "Device" label
+                fun appRow(index: Int) = click(120f, 126f + index * 66f)
 
                 val deadline = System.currentTimeMillis() + 30_000
                 while (manager.connections.value.isEmpty() && System.currentTimeMillis() < deadline) settle(500)
@@ -120,7 +128,19 @@ class DocsScreenshotTest {
                     sidebar(7); settle(3_000); shot("background-work")
                     sidebar(8); shot("feature-flags")
                     sidebar(9); shot("app-controls")
-                    click(60f, 224f + 10 * 42f + 60f); shot("device-toggles") // below the "Device" label
+                    device(0); shot("device-toggles")
+                    // Capture: one screenshot into a temporary folder, so the preview shows.
+                    val shotsBefore = CaptureSettings.screenshotFolder.value.takeIf { it != desktopFolder() }
+                    val shotsDir = java.nio.file.Files.createTempDirectory("peekr-docs-shots").toFile()
+                    CaptureSettings.setScreenshotFolder(shotsDir)
+                    try {
+                        device(1); click(330f, 122f); settle(3_000) // "Take screenshot"
+                        CaptureSettings.setScreenshotFolder(shotsBefore); settle(300) // show the usual folder
+                        shot("capture")
+                    } finally {
+                        CaptureSettings.setScreenshotFolder(shotsBefore)
+                        shotsDir.deleteRecursively()
+                    }
                     sidebar(0); click(205f, 67f); settle(2_000); shot("side-by-side") // "Side by side" next to "Apps"
                     click(205f, 67f) // back to a single view
 
@@ -132,8 +152,7 @@ class DocsScreenshotTest {
                     BugReports.write(reportFile, report, screenshot)
                     manager.openReport(reportFile)
                     settle(500)
-                    appRow(manager.targets.value.size)
-                    click(60f, 337f) // Network: the report's row pushes the nav down by one row
+                    appRow(appRows() - 1); sidebar(1) // the report (listed last), then Network
                     click(500f, 250f); shot("bug-report") // the POST
                     reportFile.delete()
                 } finally {

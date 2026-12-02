@@ -12,7 +12,10 @@ data class SimulatorState(
 )
 
 /** Simulator-wide settings and actions through `xcrun simctl`. */
-class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) {
+class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) : ScreenCapture {
+    override val deviceName: String get() = simulator.name
+    override val recordingNote: String? = null
+
     private val udid get() = simulator.udid
 
     /** simctl has no "read" for status bar overrides, so remember what Peekr set this session. */
@@ -44,6 +47,15 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) {
         statusBarOverridden = on
     }
 
+    /** Light mode, default text size, normal contrast, real status bar and no simulated location. */
+    fun resetAll() {
+        setDarkMode(false)
+        setContentSize("large")
+        setIncreaseContrast(false)
+        setCleanStatusBar(false)
+        setLocation(null)
+    }
+
     fun setLocation(latLon: Pair<Double, Double>?) =
         check(if (latLon == null) simctl.run("location", udid, "clear") else simctl.run("location", udid, "set", "${latLon.first},${latLon.second}"))
 
@@ -54,16 +66,16 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) {
 
     @Volatile private var recorder: Process? = null
     @Volatile private var recording: File? = null
-    val isRecording: Boolean get() = recorder?.isAlive == true
+    override val isRecording: Boolean get() = recorder?.isAlive == true
 
-    fun startRecording() {
-        val file = File(desktopFolder(), "Peekr ${simulator.name} ${LocalDateTime.now().format(FILE_TIME)}.mp4")
+    override fun startRecording() {
+        val file = CaptureSettings.newRecordingFile(deviceName, LocalDateTime.now().format(FILE_TIME))
         recording = file
         recorder = simctl.start("io", udid, "recordVideo", "--codec=h264", "--force", file.absolutePath)
     }
 
     /** SIGINT tells simctl to finish writing the video; killing it outright would corrupt the file. */
-    fun stopRecording(): File {
+    override fun stopRecording(): File {
         val process = recorder ?: throw IllegalStateException("Not recording")
         ProcessBuilder("kill", "-INT", process.pid().toString()).start().waitFor()
         process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
@@ -73,9 +85,9 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) {
         return file
     }
 
-    /** Saves a screenshot to the Desktop and returns the file. */
-    fun screenshot(): File {
-        val file = File(desktopFolder(), "Peekr ${simulator.name} ${LocalDateTime.now().format(FILE_TIME)}.png")
+    /** Saves a screenshot to the screenshot folder and returns the file. */
+    override fun screenshot(): File {
+        val file = CaptureSettings.newScreenshotFile(deviceName, LocalDateTime.now().format(FILE_TIME))
         check(simctl.run("io", udid, "screenshot", file.absolutePath))
         require(file.isFile) { "The screenshot wasn't saved" }
         return file
