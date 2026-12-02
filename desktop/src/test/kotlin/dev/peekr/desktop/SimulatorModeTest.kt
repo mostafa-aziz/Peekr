@@ -193,6 +193,15 @@ class SimulatorModeTest {
         try {
             waitFor("discovery", 30_000) { manager.targets.value.any { it is SimulatorAppSession && it.packageName == bundle } }
             println("Discovered: ${manager.devices.value} / ${manager.targets.value.filterIsInstance<SimulatorAppSession>().map { it.title.value }}")
+
+            // Bug report: Simulator screenshot, app version and device; no background work on iOS.
+            val target = manager.targets.value.first { it is SimulatorAppSession && it.packageName == bundle }
+            val (report, png) = dev.peekr.desktop.report.BugReports.capture(target, manager, "iOS report", "test")
+            println("iOS report: ${report.info}, ${report.logs.size} logs, screenshot ${png?.size} bytes")
+            assertEquals("iOS Simulator", report.info.platform)
+            assertNotNull(report.info.appVersion, "app version from Info.plist")
+            assertTrue(png != null && png.size > 1_000, "Simulator screenshot")
+            assertEquals(null, manager.backgroundWork(target))
         } finally {
             manager.shutdown()
             scope.cancel()

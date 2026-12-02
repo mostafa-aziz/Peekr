@@ -102,6 +102,7 @@ class MainActivity : Activity() {
         // Last on purpose: Peekr's tests tap the buttons above by position.
         root.button("Read feature flags") { status.text = readFlags() }
 
+        SampleWork.schedule(this)
         readFlags() // so Peekr discovers the flags as soon as the app starts
 
         // Keep content clear of the system bars (edge-to-edge is enforced on API 35+).

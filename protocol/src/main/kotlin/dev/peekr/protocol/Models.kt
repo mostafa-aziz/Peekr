@@ -233,3 +233,7 @@ object FeatureFlags {
     /** iOS: keys in the app's standard UserDefaults. */
     const val IOS_KEY_PREFIX = "peekr.flag."
 }
+
+/** Cancels the WorkManager request with this id (a WorkSpec UUID). */
+@Serializable
+data class WorkCancel(val id: String)

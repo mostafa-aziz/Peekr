@@ -55,6 +55,7 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 | ![Crashes](docs/screenshots/crashes.png) **Crashes**, the app's own frames highlighted | ![Device toggles](docs/screenshots/device-toggles.png) **Device toggles**: dark mode, font size, airplane mode… |
 | ![Preferences](docs/screenshots/preferences.png) **Preferences**, edited live | ![App controls](docs/screenshots/app-controls.png) **App controls**: restart, clear data, permissions, language |
 | ![Performance](docs/screenshots/performance.png) **Performance**: memory, CPU and janky frames | ![Side by side](docs/screenshots/side-by-side.png) **Side by side**: two apps or screens at once |
+| ![Background work](docs/screenshots/background-work.png) **Background work**: WorkManager and JobScheduler, run now | ![Bug report](docs/screenshots/bug-report.png) **Bug report** opened from a `.peekr` file |
 
 ## Features
 
@@ -67,6 +68,7 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 | **Preferences** | Shows a live view of all SharedPreferences files, where you can edit, add and delete keys. | ✅ edits restart the app |
 | **Crashes** | Records Java/Kotlin crashes, passing them on to existing handlers like Crashlytics. On API 30+ it also records ANRs and native crashes. | ✅ |
 | **Performance** | Live charts of memory (PSS), CPU and janky frames, sampled every 2 s from outside the app. | ✅ |
+| **Background work** | Lists the app's WorkManager work and JobScheduler jobs: what each needs (network, charging…), what it's still waiting for and when it can run next. **Run now** starts one straight away, ignoring its delay and constraints; **Cancel** stops it. | ✅ cancelling WorkManager work needs the SDK |
 | **Feature flags** | Import flags (JSON or Firebase Remote Config) and override them for testing. [More below](#feature-flags). | ✅ |
 | **App controls** | Restart, stop or clear the app's data, grant or revoke its runtime permissions, and switch the app's language (Android 13+, including pseudo-locales for long text and RTL). | ✅ |
 
@@ -81,6 +83,10 @@ Without the SDK, Peekr inspects any *debuggable* app (anything you run from Andr
 | Location | Fake GPS position: city presets or your own coordinates (emulators only) |
 | Developer | Animation speed (off–5×), show layout bounds, show taps |
 | Capture | Screenshots and screen recordings saved to your Desktop; open deep links |
+
+### Bug reports
+
+**Bug report** (bottom of the sidebar) saves one `.peekr` file with what Peekr has for the selected app: logs, network calls, crashes, preferences, feature flag overrides, the app version, the device and a screenshot, plus a note on what went wrong. Attach it to a ticket. Whoever receives it opens it with **Open…** and browses it like a live app, read-only, with the note and screenshot above every screen. It works for Android (with or without the SDK) and iOS Simulator apps. Reports can contain personal data from the app, so share them like you'd share logs.
 
 **Side by side** (next to "Apps" in the sidebar) splits the window into two panes, each with its own app and screen, for example Android and iOS logs of the same flow.
 
@@ -98,6 +104,8 @@ On a Mac with Xcode, Peekr finds every booted iOS Simulator and lists the apps i
 | Crashes | ✅ the crash reports macOS writes for Simulator apps, titled with what happened and where (e.g. "Swift runtime failure in Sample.crash()") |
 | App controls | ✅ restart, stop, clear data; grant, revoke or reset privacy permissions; app language; **test push notifications** (alert, badge, silent and deep-link templates) |
 | Performance | ✅ memory and CPU (frame timing needs Instruments) |
+| Bug reports | ✅ logs, crashes, preferences, device info and a screenshot |
+| Background work | ❌ BGTaskScheduler can't be read from outside the app |
 | Network / Mocks | ❌ not yet |
 
 The **Device → Simulator** screen covers dark mode, Dynamic Type text size, increased contrast, a clean status bar (9:41), simulated location (presets or your own coordinates), deep links, screenshots and screen recordings to your Desktop, and **push notifications** with a JSON editor. Physical iPhones aren't supported yet.
@@ -159,8 +167,8 @@ Add the SDK for network inspection, mocks, database writes and live preference e
 
 ```kotlin
 dependencies {
-    debugImplementation("io.github.mostafa-aziz:peekr:0.6.0")
-    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.6.0")
+    debugImplementation("io.github.mostafa-aziz:peekr:0.7.0")
+    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.7.0")
 }
 ```
 
@@ -248,6 +256,7 @@ PEEKR_E2E=1 ./gradlew :desktop:test --tests '*AppControlsTest*'      # restart, 
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*FeatureFlagsTest*'     # flag discovery; overrides with the SDK (live) and adb-only
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*LivePreferencesTest*'  # preference edits restyle the running app
 PEEKR_E2E=1 ./gradlew :desktop:test --tests '*ConditionsPerformanceTest*' # slow/flaky/offline network, performance, language, GPS
+PEEKR_E2E=1 ./gradlew :desktop:test --tests '*BugReportWorkTest*'   # background work (run now, cancel) and bug report files
 PEEKR_IOS_E2E=1 ./gradlew :desktop:test --tests '*SimulatorModeTest*' # iOS Simulator support (on a Mac; CI runs it)
 PEEKR_DOCS_SCREENSHOTS=../docs/screenshots ./gradlew :desktop:test --tests '*DocsScreenshotTest*'  # regenerates the README screenshots
 ```

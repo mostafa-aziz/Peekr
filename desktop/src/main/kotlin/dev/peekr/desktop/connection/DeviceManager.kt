@@ -1,5 +1,8 @@
 package dev.peekr.desktop.connection
 
+import dev.peekr.desktop.report.BugReports
+import dev.peekr.desktop.report.ReportDeviceInfo
+import dev.peekr.desktop.report.ReportTarget
 import dev.peekr.protocol.PeekrProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
+import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /** A connected Android device/emulator (adb serial) or a booted iOS Simulator (udid). */
@@ -22,7 +27,7 @@ data class DeviceRef(val id: String, val label: String, val isIos: Boolean)
  * - iOS (macOS with Xcode): every app installed on a booted Simulator ([SimulatorAppSession]).
  * Apps that stop stay listed (greyed out) so their data remains visible until they come back.
  */
-class DeviceManager(private val scope: CoroutineScope) {
+class DeviceManager(private val scope: CoroutineScope) : ReportDeviceInfo {
 
     private val adb: Adb? = Adb.locate()
     private val simctl: Simctl? = Simctl.locate()
@@ -42,6 +47,10 @@ class DeviceManager(private val scope: CoroutineScope) {
 
     private val _devices = MutableStateFlow<List<DeviceRef>>(emptyList())
     val devices: StateFlow<List<DeviceRef>> = _devices.asStateFlow()
+
+    private val _reports = MutableStateFlow<List<ReportTarget>>(emptyList())
+    /** Bug reports opened from .peekr files, listed under the apps. */
+    val reports: StateFlow<List<ReportTarget>> = _reports.asStateFlow()
 
     private val _status = MutableStateFlow("Starting…")
     val status: StateFlow<String> = _status.asStateFlow()
@@ -180,6 +189,64 @@ class DeviceManager(private val scope: CoroutineScope) {
     fun performance(target: AppTarget): PerformanceSource? = when (target) {
         is SimulatorAppSession -> simctl?.let { SimulatorPerformance(target.serial, target.executable) }
         else -> adb?.let { AdbPerformance(it, target.serial, target.packageName) }
+    }
+
+    /** WorkManager and JobScheduler work for an Android app, or null for iOS or without adb. */
+    fun backgroundWork(target: AppTarget): AndroidBackgroundWork? = when (target) {
+        is SimulatorAppSession, is ReportTarget -> null
+        else -> adb?.let { AndroidBackgroundWork(it, target.serial, target.packageName, target as? AppConnection) }
+    }
+
+    /** Opens a .peekr file (or brings it to the front if it's already open) and returns it. */
+    fun openReport(file: File): ReportTarget {
+        val canonical = file.canonicalFile
+        _reports.value.firstOrNull { it.file == canonical }?.let { return it }
+        val (report, screenshot) = BugReports.read(canonical)
+        return ReportTarget(canonical, report, screenshot).also { r -> _reports.value = _reports.value + r }
+    }
+
+    fun closeReport(report: ReportTarget) {
+        _reports.value = _reports.value - report
+    }
+
+    // ---- ReportDeviceInfo: facts and a screenshot for bug reports ----
+
+    override fun platform(target: AppTarget) = if (target is SimulatorAppSession) "iOS Simulator" else "Android"
+
+    override fun device(target: AppTarget): String {
+        if (target is SimulatorAppSession) return simulators[target.serial]?.label ?: target.serial
+        val adb = adb ?: return target.serial
+        val props = adb.shell(target.serial, "getprop ro.product.manufacturer; getprop ro.product.model; getprop ro.build.version.release; getprop ro.build.version.sdk")
+            .lines().map { it.trim() }
+        val (maker, model, release, sdk) = List(4) { props.getOrNull(it).orEmpty() }
+        val name = if (model.startsWith(maker, ignoreCase = true) || maker.isEmpty()) model else "$maker $model"
+        return "$name · Android $release (API $sdk)"
+    }
+
+    override fun appVersion(target: AppTarget): String? {
+        if (target is SimulatorAppSession) {
+            val simctl = simctl ?: return null
+            val container = simctl.run("get_app_container", target.serial, target.packageName).trim().takeIf { it.endsWith(".app") } ?: return null
+            return runCommand(listOf("defaults", "read", "$container/Info", "CFBundleShortVersionString"), 10).trim().ifEmpty { null }
+        }
+        val dump = adb?.shell(target.serial, "dumpsys package ${target.packageName}") ?: return null
+        val name = Regex("""versionName=(\S+)""").find(dump)?.groupValues?.get(1) ?: return null
+        val code = Regex("""versionCode=(\d+)""").find(dump)?.groupValues?.get(1)
+        return if (code != null) "$name ($code)" else name
+    }
+
+    override fun screenshotPng(target: AppTarget): ByteArray? {
+        val file = Files.createTempFile("peekr-report", ".png").toFile()
+        try {
+            if (target is SimulatorAppSession) {
+                simctl?.run("io", target.serial, "screenshot", file.absolutePath) ?: return null
+            } else {
+                if (adb?.execOutToFile(target.serial, "screencap -p", file) != true) return null
+            }
+            return file.readBytes().takeIf { it.isNotEmpty() }
+        } finally {
+            file.delete()
+        }
     }
 
     /** (bundle id, display name) of the apps installed on a Simulator, e.g. for sending pushes. */

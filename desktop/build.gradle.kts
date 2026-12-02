@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.kotlin.serialization) // bug report files
     // Packaging + auto-update for the released desktop app (see conveyor.conf in the repo root).
     alias(libs.plugins.conveyor)
 }

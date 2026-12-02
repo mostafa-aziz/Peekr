@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.SwapVert
@@ -73,6 +74,9 @@ import dev.peekr.desktop.ui.screens.MocksScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen
 import dev.peekr.desktop.ui.screens.PreferencesScreen
 import dev.peekr.desktop.ui.screens.PerformanceScreen
+import dev.peekr.desktop.ui.screens.BackgroundWorkScreen
+import dev.peekr.desktop.ui.screens.NetworkScreen as NetworkCallsScreen
+import dev.peekr.desktop.report.ReportTarget
 
 /** The released version, baked in at build time (see generateVersionResource in desktop/build.gradle.kts). */
 val APP_VERSION: String = Screen::class.java.getResource("/peekr-version.txt")?.readText()?.trim() ?: "dev"
@@ -84,14 +88,19 @@ enum class Screen(
     val deviceLevel: Boolean = false,
     /** Needs code inside the app, so it's unavailable in adb-only mode. */
     val sdkOnly: Boolean = false,
+    /** Android only (nothing equivalent can be read from a Simulator). */
+    val androidOnly: Boolean = false,
+    /** Part of a saved bug report. */
+    val inReports: Boolean = false,
 ) {
-    Logs("Logs", Icons.Outlined.Terminal),
-    Network("Network", Icons.Outlined.SwapVert, sdkOnly = true),
+    Logs("Logs", Icons.Outlined.Terminal, inReports = true),
+    Network("Network", Icons.Outlined.SwapVert, sdkOnly = true, inReports = true),
     Mocks("Mocks", Icons.Outlined.DataObject, sdkOnly = true),
     Database("Database", Icons.Outlined.Storage),
-    Preferences("Preferences", Icons.Outlined.Tune),
-    Crashes("Crashes", Icons.Outlined.BugReport),
+    Preferences("Preferences", Icons.Outlined.Tune, inReports = true),
+    Crashes("Crashes", Icons.Outlined.BugReport, inReports = true),
     Performance("Performance", Icons.Outlined.Speed),
+    BackgroundWork("Background work", Icons.Outlined.Schedule, androidOnly = true),
     FeatureFlags("Feature flags", Icons.Outlined.Flag),
     AppControls("App controls", Icons.Outlined.Apps),
 
@@ -101,7 +110,9 @@ enum class Screen(
 
 @Composable
 fun App(manager: DeviceManager, updater: Updater? = null) {
-    val targets by manager.targets.collectAsState()
+    val liveTargets by manager.targets.collectAsState()
+    val reports by manager.reports.collectAsState()
+    val targets = liveTargets + reports
     val devices by manager.devices.collectAsState()
     val status by manager.status.collectAsState()
     var selectedKey by remember { mutableStateOf<String?>(null) }
@@ -110,6 +121,8 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
     var split by remember { mutableStateOf(false) }
     var secondKey by remember { mutableStateOf<String?>(null) }
     var secondScreen by remember { mutableStateOf(Screen.Logs) }
+    var reportFor by remember { mutableStateOf<AppTarget?>(null) }
+    var openError by remember { mutableStateOf<String?>(null) }
 
     val selected = targets.firstOrNull { it.key == selectedKey }
         ?: targets.firstOrNull { it.hasSdk && it.isAlive.value }
@@ -121,6 +134,7 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
         ?: targets.firstOrNull { it != selected }
         ?: selected
 
+    reportFor?.let { SaveReportDialog(it, manager) { reportFor = null } }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Row {
             Sidebar(
@@ -133,6 +147,15 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
                 updater = updater,
                 split = split,
                 onSplit = { split = it },
+                onSaveReport = { reportFor = selected },
+                onOpenReport = {
+                    pickReportFile()?.let { file ->
+                        runCatching { manager.openReport(file) }
+                            .onSuccess { selectedKey = it.key; openError = null }
+                            .onFailure { openError = it.message }
+                    }
+                },
+                openError = openError,
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (!split) {
@@ -215,6 +238,27 @@ private fun ContentPane(
     screen: Screen,
     onScreen: (Screen) -> Unit,
 ) {
+    if (selected is ReportTarget && screen != Screen.DeviceToggles) {
+        Column(Modifier.fillMaxSize()) {
+            ReportBanner(selected) { manager.closeReport(selected) }
+            Box(Modifier.weight(1f)) {
+                key(selected) {
+                    when (screen) {
+                        Screen.Logs -> LogsScreen(selected)
+                        Screen.Network -> NetworkCallsScreen(selected.network, live = null, onMock = null)
+                        Screen.Preferences -> PreferencesScreen(selected)
+                        Screen.Crashes -> CrashesScreen(selected)
+                        else -> EmptyState(
+                            "${screen.label} isn't part of a bug report",
+                            "A report holds the logs, network calls, crashes, preferences, flag overrides and a screenshot " +
+                                "from the moment it was saved.",
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     // Device toggles only need a device (or Simulator), not an app.
     val device = devices.firstOrNull { it.id == selected?.serial } ?: devices.firstOrNull()
     when {
@@ -239,6 +283,11 @@ private fun ContentPane(
             },
         )
 
+        screen.androidOnly && selected is SimulatorAppSession -> EmptyState(
+            "${screen.label} is Android-only",
+            "iOS background tasks (BGTaskScheduler) can't be listed or triggered from outside the app.",
+        )
+
         screen.sdkOnly && selected is SimulatorAppSession -> EmptyState(
             "${screen.label} isn't available for iOS yet",
             "Peekr inspects Simulator apps from the outside, which can't see their network traffic. " +
@@ -260,6 +309,7 @@ private fun ContentPane(
                 Screen.Preferences -> PreferencesScreen(selected)
                 Screen.Crashes -> CrashesScreen(selected)
                 Screen.Performance -> PerformanceScreen(selected, remember(selected.key) { manager.performance(selected) })
+                Screen.BackgroundWork -> BackgroundWorkScreen(remember(selected.key) { manager.backgroundWork(selected) })
                 Screen.FeatureFlags -> FlagsScreen(selected)
                 Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
                 Screen.DeviceToggles -> Unit // handled above
@@ -291,6 +341,9 @@ private fun Sidebar(
     updater: Updater?,
     split: Boolean,
     onSplit: (Boolean) -> Unit,
+    onSaveReport: () -> Unit,
+    onOpenReport: () -> Unit,
+    openError: String?,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.width(250.dp).fillMaxHeight().background(colors.surface)) {
@@ -301,6 +354,8 @@ private fun Sidebar(
             Text("Peekr", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(start = 10.dp))
         }
 
+        // Everything but the bottom buttons; the app list gets whatever height is left.
+        Column(Modifier.weight(1f)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionLabel("Apps", Modifier.weight(1f))
             Text(
@@ -310,7 +365,7 @@ private fun Sidebar(
                 modifier = Modifier.clip(RoundedCornerShape(4.dp)).clickable { onSplit(!split) }.padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
-        Column(Modifier.weight(0.45f, fill = false).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
             if (targets.isEmpty()) {
                 Text("None yet", color = colors.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
@@ -322,16 +377,34 @@ private fun Sidebar(
             NavItem(
                 item,
                 item == screen,
-                dimmed = item.sdkOnly && selected != null && !selected.hasSdk,
-                dimLabel = if (selected is SimulatorAppSession) "ANDROID" else "SDK",
+                dimmed = when (selected) {
+                    is ReportTarget -> !item.inReports
+                    is SimulatorAppSession -> item.sdkOnly || item.androidOnly
+                    null -> false
+                    else -> item.sdkOnly && !selected.hasSdk
+                },
+                dimLabel = when (selected) {
+                    is ReportTarget -> ""
+                    is SimulatorAppSession -> "ANDROID"
+                    else -> "SDK"
+                },
             ) { onScreen(item) }
         }
 
         SectionLabel("Device", Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
         Screen.entries.filter { it.deviceLevel }.forEach { item -> NavItem(item, item == screen) { onScreen(item) } }
 
-        Spacer(Modifier.weight(1f))
+        }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WithTooltip("Save this app's logs, network calls, crashes, preferences and a screenshot to one file") {
+                    SmallButton("Bug report", enabled = selected != null && selected !is ReportTarget, onClick = onSaveReport)
+                }
+                WithTooltip("Open a .peekr bug report someone sent you") {
+                    SmallButton("Open…", onClick = onOpenReport)
+                }
+            }
+            openError?.let { Text(it, fontSize = 11.sp, color = colors.error) }
             if (updater != null) UpdateControl(updater)
             Text("Peekr $APP_VERSION · $status", fontSize = 11.sp, color = colors.onSurfaceVariant)
         }
@@ -436,7 +509,11 @@ private fun AppRow(target: AppTarget, selected: Boolean, onClick: () -> Unit) {
         }
         if (!target.hasSdk) {
             Text(
-                if (target is SimulatorAppSession) "iOS" else "adb",
+                when (target) {
+                    is ReportTarget -> "report"
+                    is SimulatorAppSession -> "iOS"
+                    else -> "adb"
+                },
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 color = PeekrPalette.info,

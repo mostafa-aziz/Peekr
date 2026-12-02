@@ -11,6 +11,7 @@ import dev.peekr.plugins.LogsPlugin
 import dev.peekr.plugins.MocksPlugin
 import dev.peekr.plugins.NetworkPlugin
 import dev.peekr.plugins.PreferencesPlugin
+import dev.peekr.plugins.WorkPlugin
 import dev.peekr.protocol.FeatureFlags
 import dev.peekr.protocol.PeekrProtocol
 
@@ -68,6 +69,7 @@ object Peekr {
             DatabasePlugin(app),
             PreferencesPlugin(app),
             CrashesPlugin(app),
+            WorkPlugin(app),
         )
         try {
             server = PeekrServer.start(app, config.port, plugins)

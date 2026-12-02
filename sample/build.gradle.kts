@@ -36,6 +36,7 @@ dependencies {
 
     implementation(libs.okhttp)
     implementation(libs.room.runtime)
+    implementation(libs.work.runtime)
     ksp(libs.room.compiler)
     implementation(libs.kotlinx.coroutines.android)
 }

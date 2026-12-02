@@ -52,6 +52,7 @@ import dev.peekr.desktop.ui.formatTime
 import dev.peekr.desktop.ui.prettyPrintIfJson
 import dev.peekr.protocol.HttpHeader
 import dev.peekr.protocol.NetworkRequest
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import java.net.URI
@@ -73,8 +74,12 @@ private fun mockFrom(call: NetworkCall): MockRule {
 }
 
 @Composable
-fun NetworkScreen(conn: AppConnection, onMock: (MockRule) -> Unit) {
-    val calls by conn.network.collectAsState()
+fun NetworkScreen(conn: AppConnection, onMock: (MockRule) -> Unit) = NetworkScreen(conn.network, conn, onMock)
+
+/** [live] is null for a bug report: the calls can be browsed, but not replayed, mocked or cleared. */
+@Composable
+fun NetworkScreen(network: StateFlow<List<NetworkCall>>, live: AppConnection?, onMock: ((MockRule) -> Unit)?) {
+    val calls by network.collectAsState()
     var query by remember { mutableStateOf("") }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var searchBodies by remember { mutableStateOf(false) }
@@ -98,13 +103,14 @@ fun NetworkScreen(conn: AppConnection, onMock: (MockRule) -> Unit) {
             notice?.let { Text(it, fontSize = 12.sp, color = PeekrPalette.success) }
             Spacer(Modifier.weight(1f))
             Text("${filtered.size} requests", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SmallButton("Clear") {
-                conn.clearNetwork()
+            if (live != null) SmallButton("Clear") {
+                live.clearNetwork()
                 selectedId = null
             }
         }
         if (calls.isEmpty()) {
-            EmptyState("No requests yet", "Add PeekrInterceptor() to your OkHttpClient to capture traffic.")
+            if (live == null) EmptyState("No requests in this report", "Network calls are only captured in apps with the Peekr SDK.")
+            else EmptyState("No requests yet", "Add PeekrInterceptor() to your OkHttpClient to capture traffic.")
             return@Column
         }
         SplitPane(
@@ -122,17 +128,17 @@ fun NetworkScreen(conn: AppConnection, onMock: (MockRule) -> Unit) {
                 } else {
                     CallDetail(
                         call = selected,
-                        onMock = { onMock(mockFrom(selected)) },
+                        onMock = onMock?.let { mock -> { mock(mockFrom(selected)) } },
                         onCopyCurl = {
                             copyToClipboard(toCurl(selected.request))
                             notice = "Copied as cURL"
                         },
-                        onReplay = {
+                        onReplay = live?.let { conn -> {
                             scope.launch {
                                 notice = runCatching { conn.replay(selected.request.id) }
                                     .fold({ "Replayed: it appears at the top of the list" }, { "Replay failed: ${it.message}" })
                             }
-                        },
+                        } },
                     )
                 }
             },
@@ -194,7 +200,7 @@ private fun CallRow(call: NetworkCall, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CallDetail(call: NetworkCall, onMock: () -> Unit, onCopyCurl: () -> Unit, onReplay: () -> Unit) {
+private fun CallDetail(call: NetworkCall, onMock: (() -> Unit)?, onCopyCurl: () -> Unit, onReplay: (() -> Unit)?) {
     var tab by remember { mutableStateOf(0) }
     val request = call.request
     val response = call.response
@@ -209,13 +215,13 @@ private fun CallDetail(call: NetworkCall, onMock: () -> Unit, onCopyCurl: () -> 
             Pill("Request", tab == 1) { tab = 1 }
             Pill("Response", tab == 2) { tab = 2 }
             Spacer(Modifier.weight(1f))
-            WithTooltip("Send this request again from the app, through its own OkHttpClient") {
+            if (onReplay != null) WithTooltip("Send this request again from the app, through its own OkHttpClient") {
                 SmallButton("Replay", onClick = onReplay)
             }
             WithTooltip("Copy as a cURL command (redacted headers need their real values)") {
                 SmallButton("Copy as cURL", onClick = onCopyCurl)
             }
-            WithTooltip("Create a mock pre-filled with this response") {
+            if (onMock != null) WithTooltip("Create a mock pre-filled with this response") {
                 SmallButton("Mock this", onClick = onMock)
             }
         }

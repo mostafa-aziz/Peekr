@@ -9,6 +9,7 @@ import androidx.compose.ui.use
 import dev.peekr.desktop.connection.Adb
 import dev.peekr.desktop.connection.DeviceManager
 import dev.peekr.desktop.flags.FlagOverrides
+import dev.peekr.desktop.report.BugReports
 import dev.peekr.desktop.ui.App
 import dev.peekr.desktop.ui.PeekrTheme
 import dev.peekr.protocol.FlagDefinition
@@ -87,6 +88,7 @@ class DocsScreenshotTest {
                     println("Saved $name.png")
                 }
                 fun sidebar(index: Int) = click(60f, 224f + index * 42f)
+                fun appRow(index: Int) = click(120f, 115f + index * 49f) // app rows under the "Apps" label
 
                 val deadline = System.currentTimeMillis() + 30_000
                 while (manager.connections.value.isEmpty() && System.currentTimeMillis() < deadline) settle(500)
@@ -115,10 +117,25 @@ class DocsScreenshotTest {
                     sidebar(6)
                     repeat(6) { adb.shell(serial, "input swipe 540 1600 540 900 200; input swipe 540 900 540 1600 200") }
                     settle(8_000); shot("performance")
-                    sidebar(7); shot("feature-flags")
-                    sidebar(8); shot("app-controls")
-                    click(60f, 224f + 9 * 42f + 39f); shot("device-toggles") // below the "Device" label
+                    sidebar(7); settle(3_000); shot("background-work")
+                    sidebar(8); shot("feature-flags")
+                    sidebar(9); shot("app-controls")
+                    click(60f, 224f + 10 * 42f + 60f); shot("device-toggles") // below the "Device" label
                     sidebar(0); click(205f, 67f); settle(2_000); shot("side-by-side") // "Side by side" next to "Apps"
+                    click(205f, 67f) // back to a single view
+
+                    // A bug report, opened as a reader would: it's listed last under Apps.
+                    val (report, screenshot) = runBlocking {
+                        BugReports.capture(conn, manager, "Tapped Post twice: the second request hangs and the app logs an error.", "docs")
+                    }
+                    val reportFile = File(System.getProperty("java.io.tmpdir"), BugReports.defaultFileName(pkg))
+                    BugReports.write(reportFile, report, screenshot)
+                    manager.openReport(reportFile)
+                    settle(500)
+                    appRow(manager.targets.value.size)
+                    click(60f, 337f) // Network: the report's row pushes the nav down by one row
+                    click(500f, 250f); shot("bug-report") // the POST
+                    reportFile.delete()
                 } finally {
                     runBlocking {
                         runCatching { conn.setConditions(NetworkConditions()) }

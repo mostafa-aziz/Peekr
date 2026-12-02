@@ -57,6 +57,7 @@ object Plugins {
     const val CRASHES = "crashes"
     const val MOCKS = "mocks"
     const val FLAGS = "flags"
+    const val WORK = "work"
 }
 
 object Methods {
@@ -94,4 +95,8 @@ object Methods {
 
     // flags: the flags the app has read so far (FlagDefinitionList)
     const val FLAGS_LIST = "list"
+
+    // work: WorkManager actions that need code in the app (listing and running work go through adb)
+    /** Desktop -> device: cancel one WorkManager request ([WorkCancel]). */
+    const val WORK_CANCEL = "cancel"
 }
