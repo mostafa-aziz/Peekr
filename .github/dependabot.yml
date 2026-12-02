@@ -1,0 +1,29 @@
+# Weekly pull requests that keep dependencies up to date. CI runs on each one before it can be merged.
+# Minor and patch updates are grouped into one pull request per ecosystem to keep the noise down;
+# major updates (which may need code changes) come one per pull request.
+version: 2
+updates:
+  # Gradle: libraries and plugins in gradle/libs.versions.toml (Kotlin, AGP, Compose, OkHttp, Room…)
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      gradle-minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "Deps"
+
+  # GitHub Actions used by the workflows in .github/workflows
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"

@@ -1,0 +1,73 @@
+name: CodeQL
+
+# GitHub's security analysis: looks for vulnerabilities and risky patterns in the Kotlin code and
+# in these workflows. Findings show up under the repo's Security tab and on pull requests.
+# (The Swift in ios-sample/ is a small demo app and would need a macOS runner, so it's skipped.)
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '27 4 * * 1'   # Mondays: catches new CodeQL checks even when nothing was pushed
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write   # upload the results
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-and-quality
+
+      # CodeQL has to watch the Kotlin compiler run: compile in-process, without the Gradle daemon
+      # or build cache, so every source file is really compiled here.
+      - name: Compile the Kotlin modules
+        if: matrix.build-mode == 'manual'
+        run: |
+          ./gradlew --no-daemon --no-build-cache --rerun-tasks \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            :protocol:compileKotlin \
+            :peekr:compileDebugKotlin :peekr-noop:compileDebugKotlin \
+            :desktop:compileKotlin \
+            :sample:compileDebugKotlin
+
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:${{ matrix.language }}
