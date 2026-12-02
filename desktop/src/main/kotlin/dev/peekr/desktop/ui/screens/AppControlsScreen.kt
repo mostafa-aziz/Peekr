@@ -142,7 +142,7 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
 
             if (actions.canSendPush) {
                 Card("Push notification") {
-                    PushComposer(enabled = !busy) { payload -> run("Push sent to $title") { sendPush(payload) } }
+                    PushComposer(enabled = !busy) { payload -> actions.sendPush(payload) }
                 }
             }
 

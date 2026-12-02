@@ -60,7 +60,9 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) : 
         check(if (latLon == null) simctl.run("location", udid, "clear") else simctl.run("location", udid, "set", "${latLon.first},${latLon.second}"))
 
     /** Delivers a push notification payload (APNs JSON) to [bundleId], as if it came from Apple's servers. */
-    fun sendPush(bundleId: String, payload: String) = check(simctl.runWithInput(payload, "push", udid, bundleId, "-"))
+    fun sendPush(bundleId: String, payload: String) {
+        PushPayloads.explainFailure(simctl.runWithInput(payload, "push", udid, bundleId, "-"), bundleId)?.let { throw it }
+    }
 
     fun openUrl(url: String) = check(simctl.run("openurl", udid, url))
 
@@ -94,8 +96,7 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) : 
     }
 
     private fun check(output: String): String {
-        val problem = output.lines().firstOrNull { it.contains("error", true) || it.contains("Invalid", false) || it.contains("Usage:") }
-        if (problem != null) throw IllegalStateException(problem.trim())
+        SimctlOutput.errorMessage(output)?.let { throw IllegalStateException(it) }
         return output
     }
 

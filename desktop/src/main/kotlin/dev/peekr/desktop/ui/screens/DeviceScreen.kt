@@ -363,9 +363,9 @@ fun SimulatorScreen(controls: SimulatorControls, apps: List<Pair<String, String>
                     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         apps.forEach { (bundleId, name) -> Pill(name, selected = bundleId == pushApp) { pushApp = bundleId } }
                     }
-                    PushComposer(enabled = !busy && pushApp != null) { payload ->
-                        val target = pushApp ?: return@PushComposer
-                        apply("Push sent to ${apps.firstOrNull { it.first == target }?.second ?: target}") { sendPush(target, payload) }
+                    val target = pushApp
+                    PushComposer(enabled = !busy && target != null) { payload ->
+                        if (target != null) controls.sendPush(target, payload)
                     }
                 }
             }

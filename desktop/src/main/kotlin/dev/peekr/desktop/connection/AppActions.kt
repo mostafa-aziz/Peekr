@@ -181,11 +181,12 @@ class SimulatorAppActions(
 
     override val canSendPush = true
 
-    override fun sendPush(payload: String) = check(simctl.runWithInput(payload, "push", udid, bundleId, "-"))
+    override fun sendPush(payload: String) {
+        PushPayloads.explainFailure(simctl.runWithInput(payload, "push", udid, bundleId, "-"), bundleId)?.let { throw it }
+    }
 
     private fun check(output: String) {
-        val problem = output.lines().firstOrNull { it.contains("error", true) || it.contains("Invalid") || it.contains("Usage:") }
-        if (problem != null) throw IllegalStateException(problem.trim())
+        SimctlOutput.errorMessage(output)?.let { throw IllegalStateException(it) }
     }
 
     private companion object {

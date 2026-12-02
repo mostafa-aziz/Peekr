@@ -3,6 +3,22 @@
 What changed in each Peekr release. The desktop app and the libraries (`peekr`, `peekr-noop`,
 `peekr-protocol`) share one version number. Each release's notes on GitHub come from this file.
 
+## [Unreleased]
+
+### Changed
+- **Clearer push notification errors** (iOS Simulator). The payload is checked as you type, with the
+  line and column of a JSON mistake ("Line 4, column 5: A comma is missing between two values."),
+  plus warnings for a missing `"aps"` dictionary or a payload over Apple's 4 KB limit. A failed send
+  says what went wrong and what to do ("The Simulator isn't running. Boot it from Xcode or the
+  Simulator app, then send again.") right under the Send button, with simctl's full output behind
+  **Show details**.
+- Other Simulator errors (language, location, permissions…) show simctl's actual reason instead of
+  its generic "An error was encountered processing the command" line.
+- SDK: built with Kotlin 2.4 and newer libraries, and still usable from apps on Kotlin 2.2 or newer.
+
+### Fixed
+- SDK and desktop: system tools (logcat, Explorer, open) are run by their full path.
+
 ## [0.7.1] - 2026-12-02
 
 ### Added
