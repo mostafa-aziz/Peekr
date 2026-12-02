@@ -98,7 +98,12 @@ class Simctl private constructor(private val xcrun: String) {
             if (!System.getProperty("os.name").lowercase().contains("mac")) return null
             val xcrun = File("/usr/bin/xcrun").takeIf { it.canExecute() } ?: return null
             val simctl = Simctl(xcrun.absolutePath)
-            return simctl.takeIf { runCatching { it.run("help", timeoutSeconds = 10).contains("simctl") }.getOrDefault(false) }
+            // The first simctl call starts Apple's Simulator service, which can take a while right after
+            // login or on a busy machine: allow time, and try twice before deciding it isn't there.
+            repeat(2) {
+                if (runCatching { simctl.run("help", timeoutSeconds = 30).contains("simctl") }.getOrDefault(false)) return simctl
+            }
+            return null
         }
     }
 }

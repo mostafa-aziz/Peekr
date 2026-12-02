@@ -27,6 +27,7 @@ What changed in each Peekr release. The desktop app and the libraries (`peekr`, 
 
 ### Fixed
 - SDK and desktop: system tools (logcat, Explorer, open) are run by their full path.
+- iOS Simulators are found even when Apple's Simulator service is slow to start (e.g. right after login).
 
 ## [0.7.1] - 2026-12-02
 
