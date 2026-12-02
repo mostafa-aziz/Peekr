@@ -223,8 +223,12 @@ private fun revealFile(file: File) {
     val os = System.getProperty("os.name").lowercase()
     runCatching {
         when {
-            "win" in os -> ProcessBuilder("explorer.exe", "/select,", file.absolutePath).start()
-            "mac" in os -> ProcessBuilder("open", "-R", file.absolutePath).start()
+            // Full paths, so nothing earlier on PATH can stand in for Explorer or open.
+            "win" in os -> {
+                val windows = System.getenv("SystemRoot")?.takeIf { it.isNotBlank() } ?: "C:/Windows"
+                ProcessBuilder(File(windows, "explorer.exe").path, "/select,", file.absolutePath).start()
+            }
+            "mac" in os -> ProcessBuilder("/usr/bin/open", "-R", file.absolutePath).start()
             else -> Desktop.getDesktop().open(file.parentFile)
         }
     }
