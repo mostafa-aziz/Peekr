@@ -229,6 +229,8 @@ Events from before the desktop connects are buffered on the device and replayed 
 
 ## Development
 
+Contributions are welcome through pull requests: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ```
 protocol/     Shared message format (Kotlin/JVM + kotlinx.serialization), used by both sides
 peekr/        Android SDK: WebSocket server + plugins
