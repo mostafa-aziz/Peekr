@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
@@ -78,6 +79,7 @@ import dev.peekr.desktop.ui.screens.PreferencesScreen
 import dev.peekr.desktop.ui.screens.PerformanceScreen
 import dev.peekr.desktop.ui.screens.BackgroundWorkScreen
 import dev.peekr.desktop.ui.screens.CaptureScreen
+import dev.peekr.desktop.ui.screens.LayoutInspectorScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen as NetworkCallsScreen
 import dev.peekr.desktop.report.ReportTarget
 
@@ -103,6 +105,7 @@ enum class Screen(
     Preferences("Preferences", Icons.Outlined.Tune, inReports = true),
     Crashes("Crashes", Icons.Outlined.BugReport, inReports = true),
     Performance("Performance", Icons.Outlined.Speed),
+    LayoutInspector("Layout inspector", Icons.Outlined.AccountTree, androidOnly = true),
     BackgroundWork("Background work", Icons.Outlined.Schedule, androidOnly = true),
     FeatureFlags("Feature flags", Icons.Outlined.Flag),
     AppControls("App controls", Icons.Outlined.Apps),
@@ -292,8 +295,13 @@ private fun ContentPane(
         )
 
         screen.androidOnly && selected is SimulatorAppSession -> EmptyState(
-            "${screen.label} is Android-only",
-            "iOS background tasks (BGTaskScheduler) can't be listed or triggered from outside the app.",
+            "${screen.label} isn't available for iOS yet",
+            if (screen == Screen.LayoutInspector) {
+                "Layout inspection for Simulator apps is coming. Until then, Xcode's View Debugger " +
+                    "(Debug → View Debugging → Capture View Hierarchy) shows the same."
+            } else {
+                "iOS background tasks (BGTaskScheduler) can't be listed or triggered from outside the app."
+            },
         )
 
         screen.sdkOnly && selected is SimulatorAppSession -> EmptyState(
@@ -317,6 +325,11 @@ private fun ContentPane(
                 Screen.Preferences -> PreferencesScreen(selected)
                 Screen.Crashes -> CrashesScreen(selected)
                 Screen.Performance -> PerformanceScreen(selected, remember(selected.key) { manager.performance(selected) })
+                Screen.LayoutInspector -> LayoutInspectorScreen(
+                    remember(selected.key) { manager.layoutInspector(selected) },
+                    selected.packageName,
+                    selected.title.value,
+                )
                 Screen.BackgroundWork -> BackgroundWorkScreen(remember(selected.key) { manager.backgroundWork(selected) })
                 Screen.FeatureFlags -> FlagsScreen(selected)
                 Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })

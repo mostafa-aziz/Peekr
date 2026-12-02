@@ -3,7 +3,16 @@
 What changed in each Peekr release. The desktop app and the libraries (`peekr`, `peekr-noop`,
 `peekr-protocol`) share one version number. Each release's notes on GitHub come from this file.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-02
+
+### Added
+- **Layout inspector** (Android): the screen's element tree next to a screenshot. Click an element in
+  the tree or on the screenshot to see its size and position in px and dp, id, text, content
+  description and state; search by text, id or class, or outline every element. Works for Views and
+  Compose without the SDK, and points out clickable elements a screen reader can't announce.
+- **TalkBack** on/off in App controls, to hear what screen-reader users hear. Other accessibility
+  services stay as they are. (iOS: VoiceOver isn't available in the Simulator; App controls points to
+  Accessibility Inspector instead.)
 
 ### Changed
 - **Clearer push notification errors** (iOS Simulator). The payload is checked as you type, with the

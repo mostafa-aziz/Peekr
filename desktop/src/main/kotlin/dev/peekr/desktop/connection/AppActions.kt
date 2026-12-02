@@ -29,6 +29,18 @@ interface AppActions {
     /** Switches the app to [tag] (null: back to the device language) and restarts it so it shows. */
     fun setAppLanguage(tag: String?)
 
+    /**
+     * The device's screen reader (TalkBack on Android), or null where there's none to switch.
+     * It's device-wide: it changes how every app is used, not just this one.
+     */
+    val screenReader: String? get() = null
+    /** Shown in the screen reader card: what it does, or why it isn't available. */
+    val screenReaderNote: String
+
+    /** Whether the screen reader is on; null when it isn't installed. */
+    fun screenReaderOn(): Boolean? = null
+    fun setScreenReader(on: Boolean): Unit = throw UnsupportedOperationException("No screen reader to switch")
+
     /** iOS Simulator only: test push notifications. */
     val canSendPush: Boolean get() = false
     fun sendPush(payload: String): Unit = throw UnsupportedOperationException("Push notifications are iOS-only")
@@ -89,6 +101,32 @@ class AdbAppActions(private val adb: Adb, private val serial: String, private va
 
     // Android's pseudo-locales show untranslated strings (en-XA, [Ŀöñĝéŕ]) and mirrored layouts (ar-XB).
     override val languages = COMMON_LANGUAGES + listOf("en-XA" to "Pseudo: long text", "ar-XB" to "Pseudo: RTL")
+    override val screenReader = "TalkBack"
+    override val screenReaderNote =
+        "Reads the screen aloud, to check what users of screen readers hear. While it's on: tap once to " +
+            "select, double-tap to activate, scroll with two fingers. It applies to the whole device."
+
+    override fun screenReaderOn(): Boolean? {
+        if (TALKBACK_PACKAGE !in shell("pm list packages $TALKBACK_PACKAGE")) return null
+        return enabledServices().any { it.startsWith("$TALKBACK_PACKAGE/") }
+    }
+
+    /** Adds or removes TalkBack from the enabled accessibility services, keeping any others (e.g. a password manager). */
+    override fun setScreenReader(on: Boolean) {
+        checkNotNull(screenReaderOn()) { "TalkBack isn't installed on this device. Install \"Android Accessibility Suite\" from the Play Store." }
+        val others = enabledServices().filterNot { it.startsWith("$TALKBACK_PACKAGE/") }
+        val services = if (on) others + TALKBACK_SERVICE else others
+        if (services.isEmpty()) {
+            shell("settings delete secure enabled_accessibility_services; settings put secure accessibility_enabled 0")
+        } else {
+            shell("settings put secure enabled_accessibility_services '${services.joinToString(":")}'; settings put secure accessibility_enabled 1")
+        }
+    }
+
+    private fun enabledServices(): List<String> =
+        shell("settings get secure enabled_accessibility_services").trim().split(':')
+            .map { it.trim() }.filter { it.isNotEmpty() && it != "null" }
+
     override val languageNote =
         "Android 13+ per-app language; the app restarts its screens. Pseudo-locales only work in debug builds with pseudoLocalesEnabled."
 
@@ -111,9 +149,13 @@ class AdbAppActions(private val adb: Adb, private val serial: String, private va
 
     private fun label(id: String) = id.substringAfterLast('.').split('_')
         .joinToString(" ") { it.lowercase().replaceFirstChar(Char::uppercase) }
+
+    private companion object {
+        const val TALKBACK_PACKAGE = "com.google.android.marvin.talkback"
+        const val TALKBACK_SERVICE = "$TALKBACK_PACKAGE/com.google.android.marvin.talkback.TalkBackService"
+    }
 }
 
-/** iOS Simulator, through `xcrun simctl`. */
 class SimulatorAppActions(
     private val simctl: Simctl,
     private val udid: String,
@@ -156,6 +198,10 @@ class SimulatorAppActions(
 
     override val languages = COMMON_LANGUAGES
     override val languageNote = "Sets AppleLanguages for this app only, then relaunches it."
+
+    override val screenReaderNote =
+        "VoiceOver isn't available in the iOS Simulator. To check what it would read, use Accessibility " +
+            "Inspector (Xcode → Open Developer Tool → Accessibility Inspector) and point it at the Simulator."
 
     private fun prefsDomain(): String =
         requireNotNull(dataFolder()) { "Couldn't find the app's data folder" }.resolve("Library/Preferences/$bundleId").absolutePath

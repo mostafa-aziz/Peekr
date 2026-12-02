@@ -36,7 +36,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalComposeUiApi::class)
 class DocsScreenshotTest {
     private val pkg = "dev.peekr.sample"
-    private val scale = 1.5f // 1400x960 window rendered at 2100x1440
+    private val scale = 1.5f // 1400x1000 window rendered at 2100x1500
 
     @Test
     fun renderReadmeScreenshots() {
@@ -69,7 +69,7 @@ class DocsScreenshotTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val manager = DeviceManager(scope).also { it.start() }
         try {
-            ImageComposeScene(width = (1400 * scale).toInt(), height = (960 * scale).toInt(), density = Density(scale)) {
+            ImageComposeScene(width = (1400 * scale).toInt(), height = (1000 * scale).toInt(), density = Density(scale)) {
                 PeekrTheme { App(manager) } // no updater: hides the "running from source" note
             }.use { scene ->
                 var time = 0L
@@ -89,13 +89,13 @@ class DocsScreenshotTest {
                     File(outDir, "$name.png").writeBytes(scene.render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes)
                     println("Saved $name.png")
                 }
-                // Sidebar geometry (dp, 960-tall window): app rows are 66 tall from y=93 and the menu sits
+                // Sidebar geometry (dp, 1000-tall window): app rows are 66 tall from y=93 and the menu sits
                 // below them, so it moves down with every other running app or opened report, until the
                 // app list fills the free space (~157 dp here, so 3 rows) and scrolls instead.
                 fun appRows() = (manager.targets.value.size + manager.reports.value.size).coerceAtLeast(1)
                 fun navY(index: Int) = 221f + minOf((appRows() - 1) * 66f, 157f) + index * 38.7f
                 fun sidebar(index: Int) = click(60f, navY(index))
-                fun device(index: Int) = click(60f, navY(9) + 80f + index * 38.7f) // below the "Device" label
+                fun device(index: Int) = click(60f, navY(10) + 80f + index * 38.7f) // below the "Device" label
                 fun appRow(index: Int) = click(120f, 126f + index * 66f)
 
                 val deadline = System.currentTimeMillis() + 30_000
@@ -125,9 +125,10 @@ class DocsScreenshotTest {
                     sidebar(6)
                     repeat(6) { adb.shell(serial, "input swipe 540 1600 540 900 200; input swipe 540 900 540 1600 200") }
                     settle(8_000); shot("performance")
-                    sidebar(7); settle(3_000); shot("background-work")
-                    sidebar(8); shot("feature-flags")
-                    sidebar(9); shot("app-controls")
+                    sidebar(7); settle(6_000); click(848f, 190f); shot("layout-inspector") // the "GET request" button
+                    sidebar(8); settle(3_000); shot("background-work")
+                    sidebar(9); shot("feature-flags")
+                    sidebar(10); shot("app-controls")
                     device(0); shot("device-toggles")
                     // Capture: one screenshot into a temporary folder, so the preview shows.
                     val shotsBefore = CaptureSettings.screenshotFolder.value.takeIf { it != desktopFolder() }

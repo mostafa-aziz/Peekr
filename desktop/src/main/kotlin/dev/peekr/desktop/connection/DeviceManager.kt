@@ -212,6 +212,12 @@ class DeviceManager(private val scope: CoroutineScope) : ReportDeviceInfo {
         else -> adb?.let { AndroidBackgroundWork(it, target.serial, target.packageName, target as? AppConnection) }
     }
 
+    /** The layout inspector for an Android app, or null for iOS, reports or without adb. */
+    fun layoutInspector(target: AppTarget): AndroidLayoutInspector? = when (target) {
+        is SimulatorAppSession, is ReportTarget -> null
+        else -> adb?.let { AndroidLayoutInspector(it, target.serial) }
+    }
+
     /** Opens a .peekr file (or brings it to the front if it's already open) and returns it. */
     fun openReport(file: File): ReportTarget {
         val canonical = file.canonicalFile

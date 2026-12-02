@@ -39,6 +39,7 @@ import dev.peekr.desktop.connection.AppTarget
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
 import dev.peekr.desktop.ui.PeekrPalette
+import dev.peekr.desktop.ui.PeekrSwitch
 import dev.peekr.desktop.ui.Pill
 import dev.peekr.desktop.ui.SectionLabel
 import dev.peekr.desktop.ui.SmallButton
@@ -60,6 +61,13 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
     var error by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
+    // null = not installed / not read yet.
+    var screenReaderOn by remember { mutableStateOf<Boolean?>(null) }
+
+    fun readScreenReader() = scope.launch {
+        screenReaderOn = runCatching { withContext(Dispatchers.IO) { actions.screenReaderOn() } }.getOrNull()
+    }
+
     // "" = follows the device; null = not read yet or unsupported.
     var language by remember { mutableStateOf<String?>(null) }
     var languageProblem by remember { mutableStateOf<String?>(null) }
@@ -81,6 +89,7 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
     LaunchedEffect(target.key) {
         runCatching { withContext(Dispatchers.IO) { actions.permissions() } }.onSuccess { permissions = it }.onFailure { error = it.message }
         readLanguage()
+        readScreenReader()
     }
 
     if (confirmClear) {
@@ -136,6 +145,40 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            Card("Screen reader") {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val reader = actions.screenReader
+                    if (reader != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(reader, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            when (val on = screenReaderOn) {
+                                null -> Text("Not installed", fontSize = 12.sp, color = PeekrPalette.muted)
+                                else -> PeekrSwitch(checked = on, enabled = !busy, onCheckedChange = { value ->
+                                    run(if (value) "$reader is on" else "$reader is off") { setScreenReader(value) }
+                                        .invokeOnCompletion { readScreenReader() }
+                                })
+                            }
+                        }
+                    }
+                    Text(actions.screenReaderNote, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (reader != null && screenReaderOn == null) {
+                        Text(
+                            "$reader isn't installed on this device. Emulator images with Google Play include it; " +
+                                "on a phone, install \"Android Accessibility Suite\" from the Play Store.",
+                            fontSize = 12.sp,
+                            color = PeekrPalette.warning,
+                        )
+                    }
+                    if (screenReaderOn == true) {
+                        Text(
+                            "$reader is on for the whole device. Turn it off here when you're done.",
+                            fontSize = 12.sp,
+                            color = PeekrPalette.warning,
+                        )
                     }
                 }
             }
