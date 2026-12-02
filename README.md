@@ -45,6 +45,7 @@ Download the `.deb` or `.tar.gz` from the [latest release](https://github.com/mo
 - **You need adb.** It comes with Android Studio. Without Android Studio, install [Platform-Tools](https://developer.android.com/tools/releases/platform-tools) and put them on your `PATH`.
 - **Why the commands?** Peekr isn't signed with a paid Apple or Microsoft certificate, so the commands take care of the one-time trust step. Updates after that are automatic.
 - **More help:** [INSTALL.md](INSTALL.md) has step-by-step instructions, installs without admin rights or Terminal, uninstalling, and troubleshooting. There's also a [download page](https://mostafa-aziz.github.io/Peekr/download.html).
+- **What's new:** [CHANGELOG.md](CHANGELOG.md) lists the changes in every release.
 
 ## Screenshots
 
