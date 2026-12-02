@@ -1,4 +1,5 @@
 import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias(libs.plugins.android.library)
@@ -16,6 +17,15 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
+    }
+}
+
+// Readable by apps on Kotlin ${libs.versions.sdk.kotlin} or newer (see gradle/libs.versions.toml).
+kotlin {
+    coreLibrariesVersion = libs.versions.sdk.kotlin.get()
+    compilerOptions {
+        languageVersion.set(KotlinVersion.fromVersion(libs.versions.sdk.kotlin.get().substringBeforeLast('.')))
+        apiVersion.set(KotlinVersion.fromVersion(libs.versions.sdk.kotlin.get().substringBeforeLast('.')))
     }
 }
 

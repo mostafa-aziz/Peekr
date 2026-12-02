@@ -1,5 +1,6 @@
 import com.vanniktech.maven.publish.KotlinJvm
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
@@ -12,8 +13,14 @@ java {
     targetCompatibility = JavaVersion.VERSION_11
 }
 
+// Readable by apps on Kotlin ${libs.versions.sdk.kotlin} or newer (see gradle/libs.versions.toml).
 kotlin {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
+    coreLibrariesVersion = libs.versions.sdk.kotlin.get()
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_11)
+        languageVersion.set(KotlinVersion.fromVersion(libs.versions.sdk.kotlin.get().substringBeforeLast('.')))
+        apiVersion.set(KotlinVersion.fromVersion(libs.versions.sdk.kotlin.get().substringBeforeLast('.')))
+    }
 }
 
 dependencies {
