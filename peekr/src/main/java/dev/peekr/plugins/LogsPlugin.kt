@@ -40,7 +40,8 @@ internal class LogsPlugin(private val config: PeekrConfig) : PeekrPlugin {
 
     private fun readLogcat(host: PluginHost) {
         try {
-            val p = ProcessBuilder("logcat", "-v", "threadtime", "--pid=${Process.myPid()}")
+            // Full path: Android's own logcat, not whatever else might be on the app's PATH.
+            val p = ProcessBuilder("/system/bin/logcat", "-v", "threadtime", "--pid=${Process.myPid()}")
                 .redirectErrorStream(true)
                 .start()
             process = p
