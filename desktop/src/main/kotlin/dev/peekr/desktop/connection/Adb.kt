@@ -40,6 +40,12 @@ class Adb(val path: String) {
         return process.exitValue() == 0
     }
 
+    /** Copies a file from the device (e.g. an app's APK); allows up to two minutes for big files. */
+    fun pull(serial: String, remote: String, local: File): Boolean {
+        val out = runCommand(listOf(path, "-s", serial, "pull", remote, local.absolutePath), timeoutSeconds = 120)
+        return local.isFile && local.length() > 0 && "error" !in out.lowercase()
+    }
+
     /** Runs [command] on the device with [input] as its stdin; returns its output. */
     fun execIn(serial: String, command: String, input: ByteArray, timeoutSeconds: Long = 30): String =
         runCommand(listOf(path, "-s", serial, "exec-in", command), timeoutSeconds = timeoutSeconds, input = input)

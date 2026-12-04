@@ -18,5 +18,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Not exported: Peekr's "Links & screens" opens it anyway (debuggable app), with extras. -->
+        <activity
+            android:name=".DetailsActivity"
+            android:exported="false" />
+        <!-- Deep link: peekrsample://details?id=42 opens Details with id=42. -->
+        <activity
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="peekrsample" android:host="details" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

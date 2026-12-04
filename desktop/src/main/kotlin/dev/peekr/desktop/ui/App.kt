@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
@@ -82,6 +83,7 @@ import dev.peekr.desktop.ui.screens.BackgroundWorkScreen
 import dev.peekr.desktop.ui.screens.CaptureScreen
 import dev.peekr.desktop.ui.screens.LayoutInspectorScreen
 import dev.peekr.desktop.ui.screens.FilesScreen
+import dev.peekr.desktop.ui.screens.LinksScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen as NetworkCallsScreen
 import dev.peekr.desktop.report.ReportTarget
 
@@ -111,6 +113,7 @@ enum class Screen(
     LayoutInspector("Layout inspector", Icons.Outlined.AccountTree, androidOnly = true),
     BackgroundWork("Background work", Icons.Outlined.Schedule, androidOnly = true),
     FeatureFlags("Feature flags", Icons.Outlined.Flag),
+    Links("Links & screens", Icons.Outlined.Link),
     AppControls("App controls", Icons.Outlined.Apps),
 
     // Device-wide, driven over adb rather than the SDK.
@@ -336,6 +339,7 @@ private fun ContentPane(
                 )
                 Screen.BackgroundWork -> BackgroundWorkScreen(remember(selected.key) { manager.backgroundWork(selected) })
                 Screen.FeatureFlags -> FlagsScreen(selected)
+                Screen.Links -> LinksScreen(remember(selected.key) { manager.appLauncher(selected) }, selected.packageName, selected.title.value)
                 Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
                 Screen.DeviceToggles, Screen.Capture -> Unit // handled above
             }

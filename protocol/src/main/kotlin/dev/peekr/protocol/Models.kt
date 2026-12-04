@@ -237,3 +237,19 @@ object FeatureFlags {
 /** Cancels the WorkManager request with this id (a WorkSpec UUID). */
 @Serializable
 data class WorkCancel(val id: String)
+
+/** The type of an intent extra, as `am start` and Intent.putExtra know them. */
+@Serializable
+enum class ExtraType { STRING, INT, LONG, BOOLEAN, FLOAT, DOUBLE }
+
+@Serializable
+data class LaunchExtra(val key: String, val type: ExtraType, val value: String)
+
+/** Starts [activity] (a full class name) of the app, optionally with an action, data URI and extras. */
+@Serializable
+data class LaunchRequest(
+    val activity: String,
+    val action: String? = null,
+    val data: String? = null,
+    val extras: List<LaunchExtra> = emptyList(),
+)

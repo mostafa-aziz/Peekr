@@ -58,6 +58,7 @@ object Plugins {
     const val MOCKS = "mocks"
     const val FLAGS = "flags"
     const val WORK = "work"
+    const val LAUNCH = "launch"
 }
 
 object Methods {
@@ -99,4 +100,8 @@ object Methods {
     // work: WorkManager actions that need code in the app (listing and running work go through adb)
     /** Desktop -> device: cancel one WorkManager request ([WorkCancel]). */
     const val WORK_CANCEL = "cancel"
+
+    // launch: opening the app's own screens, including ones it doesn't export
+    /** Desktop -> device: start one of the app's activities ([LaunchRequest]). */
+    const val LAUNCH_ACTIVITY = "activity"
 }

@@ -225,6 +225,13 @@ class DeviceManager(private val scope: CoroutineScope) : ReportDeviceInfo {
         else -> adb?.let { AndroidAppFiles(it, target.serial, target.packageName) }
     }
 
+    /** Deep links and screens: `am start` (plus the SDK for private screens) on Android, simctl on iOS. */
+    fun appLauncher(target: AppTarget): AppLauncher? = when (target) {
+        is ReportTarget -> null
+        is SimulatorAppSession -> simctl?.let { SimulatorAppLauncher(it, target.serial, target.packageName) }
+        else -> adb?.let { AndroidAppLauncher(it, target.serial, target.packageName, target as? AppConnection) }
+    }
+
     /** Opens a .peekr file (or brings it to the front if it's already open) and returns it. */
     fun openReport(file: File): ReportTarget {
         val canonical = file.canonicalFile
