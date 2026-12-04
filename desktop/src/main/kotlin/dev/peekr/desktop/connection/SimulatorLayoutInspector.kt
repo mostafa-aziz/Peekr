@@ -54,7 +54,7 @@ class SimulatorLayoutInspector(
                 "-o", "thread select 1",
                 // No "@import UIKit" (loading it can stall the debugger): the snippet reads everything
                 // through key-value coding on plain objects, so Foundation is all it needs.
-                "-o", "expr -l objc -O --timeout 60000000 --ignore-breakpoints true -- $SNIPPET",
+                "-o", "expr -l objc -O --timeout 60000000 --ignore-breakpoints true -- ${snippet()}",
                 "-o", "process detach",
             ),
             timeoutSeconds = 120,
@@ -85,7 +85,7 @@ class SimulatorLayoutInspector(
          * label, identifier, traits (a number), whether it's an accessibility element, whether it's an
          * enabled UIControl.
          */
-        private val SNIPPET = """
+        internal fun snippet(accessibilityElements: Boolean = true): String = """
             NSMutableString *o = [NSMutableString stringWithString:@"PEEKR-BEGIN\n"];
             id (^get)(id, NSString *) = ^id(id obj, NSString *key) { @try { return [obj valueForKey:key]; } @catch (NSException *e) { return nil; } };
             id screen = get(NSClassFromString(@"UIScreen"), @"mainScreen");
@@ -102,7 +102,11 @@ class SimulatorLayoutInspector(
             if ([scenes isKindOfClass:[NSSet class]]) for (id scene in (NSSet *)scenes) { id windows = get(scene, @"windows"); if ([windows isKindOfClass:[NSArray class]]) for (id w in (NSArray *)windows) walk(w, 0); }
             [o appendString:@"PEEKR-END"];
             o;
-        """.trimIndent().lines().joinToString(" ") { it.trim() }
+        """.trimIndent().lines().joinToString(" ") { it.trim() }.let { code ->
+            // Without the accessibility-elements part (for narrowing down problems): views only.
+            if (accessibilityElements) code
+            else code.replace(Regex("""id kids = get\((e|v), @"accessibilityElements"\);.*?element\(k, d \+ 1\);"""), "")
+        }
 
         private val RECT = Regex("""\{\{(-?[\d.e+-]+), (-?[\d.e+-]+)}, \{(-?[\d.e+-]+), (-?[\d.e+-]+)}}""")
 
