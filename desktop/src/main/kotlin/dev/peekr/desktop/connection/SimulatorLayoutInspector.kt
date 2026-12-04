@@ -62,18 +62,14 @@ class SimulatorLayoutInspector(
         if (body.isBlank()) {
             val reason = out.lines().firstOrNull { "error" in it.lowercase() || "attach failed" in it.lowercase() }?.trim()
             // The debugger's own last lines, so the cause can be seen (and reported) without running it by hand.
-            val tail = out.lines().filter { it.isNotBlank() }.takeLast(25).joinToString("
-")
+            val tail = out.lines().filter { it.isNotBlank() }.takeLast(25).joinToString("\n")
             throw IllegalStateException(
                 when {
                     reason == null -> "The debugger didn't return the screen. Is the app showing in the Simulator?"
                     "attach" in reason.lowercase() || "not allowed" in reason.lowercase() ->
                         "macOS didn't let the debugger attach to the app. Run `DevToolsSecurity -enable` once in Terminal, then try again. ($reason)"
                     else -> "The debugger couldn't read the screen: $reason"
-                } + "
-
-Debugger output:
-$tail",
+                } + "\n\nDebugger output:\n$tail",
             )
         }
         return parse(body)
