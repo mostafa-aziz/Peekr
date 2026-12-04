@@ -41,8 +41,8 @@ class Adb(val path: String) {
     }
 
     /** Runs [command] on the device with [input] as its stdin; returns its output. */
-    fun execIn(serial: String, command: String, input: ByteArray): String =
-        runCommand(listOf(path, "-s", serial, "exec-in", command), timeoutSeconds = 30, input = input)
+    fun execIn(serial: String, command: String, input: ByteArray, timeoutSeconds: Long = 30): String =
+        runCommand(listOf(path, "-s", serial, "exec-in", command), timeoutSeconds = timeoutSeconds, input = input)
 
     /** Starts a long-running adb command (e.g. logcat) whose output the caller streams. */
     fun start(vararg args: String): Process =

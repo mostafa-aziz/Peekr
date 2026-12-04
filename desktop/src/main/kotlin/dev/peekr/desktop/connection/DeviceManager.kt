@@ -218,6 +218,13 @@ class DeviceManager(private val scope: CoroutineScope) : ReportDeviceInfo {
         else -> adb?.let { AndroidLayoutInspector(it, target.serial) }
     }
 
+    /** The app's private data folder: over adb (run-as) on Android, directly on the Mac for Simulator apps. */
+    fun appFiles(target: AppTarget): AppFiles? = when (target) {
+        is ReportTarget -> null
+        is SimulatorAppSession -> SimulatorAppFiles(target::dataDir)
+        else -> adb?.let { AndroidAppFiles(it, target.serial, target.packageName) }
+    }
+
     /** Opens a .peekr file (or brings it to the front if it's already open) and returns it. */
     fun openReport(file: File): ReportTarget {
         val canonical = file.canonicalFile

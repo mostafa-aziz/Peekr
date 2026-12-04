@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.AccountTree
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storage
@@ -80,6 +81,7 @@ import dev.peekr.desktop.ui.screens.PerformanceScreen
 import dev.peekr.desktop.ui.screens.BackgroundWorkScreen
 import dev.peekr.desktop.ui.screens.CaptureScreen
 import dev.peekr.desktop.ui.screens.LayoutInspectorScreen
+import dev.peekr.desktop.ui.screens.FilesScreen
 import dev.peekr.desktop.ui.screens.NetworkScreen as NetworkCallsScreen
 import dev.peekr.desktop.report.ReportTarget
 
@@ -103,6 +105,7 @@ enum class Screen(
     Mocks("Mocks", Icons.Outlined.DataObject, sdkOnly = true),
     Database("Database", Icons.Outlined.Storage),
     Preferences("Preferences", Icons.Outlined.Tune, inReports = true),
+    Files("Files", Icons.Outlined.Folder),
     Crashes("Crashes", Icons.Outlined.BugReport, inReports = true),
     Performance("Performance", Icons.Outlined.Speed),
     LayoutInspector("Layout inspector", Icons.Outlined.AccountTree, androidOnly = true),
@@ -324,6 +327,7 @@ private fun ContentPane(
                 Screen.Database -> DatabaseScreen(selected)
                 Screen.Preferences -> PreferencesScreen(selected)
                 Screen.Crashes -> CrashesScreen(selected)
+                Screen.Files -> FilesScreen(remember(selected.key) { manager.appFiles(selected) })
                 Screen.Performance -> PerformanceScreen(selected, remember(selected.key) { manager.performance(selected) })
                 Screen.LayoutInspector -> LayoutInspectorScreen(
                     remember(selected.key) { manager.layoutInspector(selected) },
