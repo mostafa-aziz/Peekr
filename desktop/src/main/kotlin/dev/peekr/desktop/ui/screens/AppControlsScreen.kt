@@ -40,6 +40,7 @@ import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
 import dev.peekr.desktop.ui.PeekrPalette
 import dev.peekr.desktop.ui.PeekrSwitch
+import dev.peekr.desktop.ui.ReportActions
 import dev.peekr.desktop.ui.Pill
 import dev.peekr.desktop.ui.SectionLabel
 import dev.peekr.desktop.ui.SmallButton
@@ -49,7 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
+fun AppControlsScreen(target: AppTarget, actions: AppActions?, reports: ReportActions? = null) {
     val title by target.title.collectAsState()
     if (actions == null) {
         EmptyState("Not available", "App controls need adb (Android) or Xcode's simctl (iOS Simulator).")
@@ -179,6 +180,25 @@ fun AppControlsScreen(target: AppTarget, actions: AppActions?) {
                             fontSize = 12.sp,
                             color = PeekrPalette.warning,
                         )
+                    }
+                }
+            }
+
+            if (reports != null) {
+                Card("Bug report") {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "Save $title's logs, network calls, crashes, preferences, flag overrides and a screenshot to one " +
+                                ".peekr file to attach to a ticket, or open one someone sent you.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        var openProblem by remember { mutableStateOf<String?>(null) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallButton("Save bug report…") { reports.save(target) }
+                            SmallButton("Open report…") { openProblem = reports.open() }
+                        }
+                        openProblem?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
                     }
                 }
             }

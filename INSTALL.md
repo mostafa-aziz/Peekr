@@ -56,6 +56,14 @@ Download `peekr-…-windows-amd64.zip` from the [latest release](https://github.
 
 3. Peekr downloads the right version for your Mac, puts itself in **Applications**, and opens. From then on, open it from Applications, Launchpad or Spotlight like any other app.
 
+**Install somewhere other than Applications:** use this command instead. It asks where to install; press Enter for Applications, or type a folder such as `~/Tools`. Peekr updates itself wherever it's installed, as long as you can write to that folder.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mostafa-aziz/Peekr/main/scripts/install-mac.sh | bash
+```
+
+To skip the question (for example in a setup script), name the folder: `… | bash -s -- ~/Tools`.
+
 <details>
 <summary>Prefer not to use Terminal?</summary>
 

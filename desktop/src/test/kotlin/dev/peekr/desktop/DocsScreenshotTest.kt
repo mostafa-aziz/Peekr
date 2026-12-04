@@ -23,6 +23,7 @@ import dev.peekr.protocol.UrlMatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
@@ -36,7 +37,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalComposeUiApi::class)
 class DocsScreenshotTest {
     private val pkg = "dev.peekr.sample"
-    private val scale = 1.5f // 1400x1000 window rendered at 2100x1500
+    private val scale = 1.5f // 1400x1080 window rendered at 2100x1620
 
     @Test
     fun renderReadmeScreenshots() {
@@ -68,38 +69,44 @@ class DocsScreenshotTest {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val manager = DeviceManager(scope).also { it.start() }
-        try {
-            ImageComposeScene(width = (1400 * scale).toInt(), height = (1000 * scale).toInt(), density = Density(scale)) {
+        // Everything the scene does (composition, layout, drawing, and the screens' own coroutines once
+        // they come back from background work) runs on this one thread's event loop, as in the real app.
+        // With the scene's default dispatcher, a coroutine resuming on an IO thread could lay out there
+        // while this thread draws, which made clicks go missing now and then.
+        try { runBlocking {
+            ImageComposeScene(width = (1400 * scale).toInt(), height = (1080 * scale).toInt(), density = Density(scale), coroutineContext = coroutineContext) {
                 PeekrTheme { App(manager) } // no updater: hides the "running from source" note
             }.use { scene ->
                 var time = 0L
-                fun settle(ms: Long = 1_000) {
+                suspend fun settle(ms: Long = 1_000) {
                     val end = System.currentTimeMillis() + ms
-                    while (System.currentTimeMillis() < end) { scene.render(time); time += 16_000_000; Thread.sleep(40) }
+                    while (System.currentTimeMillis() < end) { scene.render(time); time += 16_000_000; delay(40) }
                 }
-                fun click(x: Float, y: Float) {
+                suspend fun click(x: Float, y: Float) {
                     val at = Offset(x * scale, y * scale)
                     scene.sendPointerEvent(PointerEventType.Move, at)
                     scene.sendPointerEvent(PointerEventType.Press, at)
                     scene.sendPointerEvent(PointerEventType.Release, at)
                     settle(900)
                 }
-                fun shot(name: String) {
+                suspend fun shot(name: String) {
                     settle(600)
                     File(outDir, "$name.png").writeBytes(scene.render(time).encodeToData(EncodedImageFormat.PNG)!!.bytes)
                     println("Saved $name.png")
                 }
-                // Sidebar geometry (dp, 1000-tall window): app rows are 66 tall from y=93 and the menu sits
+                // Sidebar geometry (dp, 1080-tall window): app rows are 66 tall from y=93 and the menu sits
                 // below them, so it moves down with every other running app or opened report, until the
                 // app list fills the free space (~157 dp here, so 3 rows) and scrolls instead.
                 fun appRows() = (manager.targets.value.size + manager.reports.value.size).coerceAtLeast(1)
                 fun navY(index: Int) = 221f + minOf((appRows() - 1) * 66f, 157f) + index * 38.7f
-                fun sidebar(index: Int) = click(60f, navY(index))
-                fun device(index: Int) = click(60f, navY(10) + 80f + index * 38.7f) // below the "Device" label
-                fun appRow(index: Int) = click(120f, 126f + index * 66f)
+                suspend fun sidebar(index: Int) = click(60f, navY(index))
+                suspend fun device(index: Int) = click(60f, navY(12) + 80f + index * 38.7f) // below the "Device" label
+                suspend fun appRow(index: Int) = click(120f, 126f + index * 66f)
 
                 val deadline = System.currentTimeMillis() + 30_000
                 while (manager.connections.value.isEmpty() && System.currentTimeMillis() < deadline) settle(500)
+                // Clicks only register reliably once the first device scan is done (status no longer "Starting…").
+                while (manager.status.value.startsWith("Starting") && System.currentTimeMillis() < deadline + 30_000) settle(500)
                 settle(2_000)
                 val conn = manager.connections.value.first()
 
@@ -120,15 +127,17 @@ class DocsScreenshotTest {
                     sidebar(2); settle(1_500); click(450f, 175f); shot("mocks")
                     sidebar(3); click(300f, 142f); shot("database")
                     sidebar(4); shot("preferences")
-                    sidebar(5); shot("crashes")
+                    sidebar(5); settle(1_500); click(420f, 250f); settle(1_500); click(420f, 116f); settle(1_500); shot("files") // shared_prefs, then settings.xml
+                    sidebar(6); shot("crashes")
                     // Something to draw while performance is sampled.
-                    sidebar(6)
+                    sidebar(7)
                     repeat(6) { adb.shell(serial, "input swipe 540 1600 540 900 200; input swipe 540 900 540 1600 200") }
                     settle(8_000); shot("performance")
-                    sidebar(7); settle(6_000); click(848f, 190f); shot("layout-inspector") // the "GET request" button
-                    sidebar(8); settle(3_000); shot("background-work")
-                    sidebar(9); shot("feature-flags")
-                    sidebar(10); shot("app-controls")
+                    sidebar(8); settle(6_000); click(848f, 190f); shot("layout-inspector") // the "GET request" button
+                    sidebar(9); settle(3_000); shot("background-work")
+                    sidebar(10); shot("feature-flags")
+                    sidebar(11); settle(4_000); click(624f, 445f); settle(800); shot("links") // the private Details screen
+                    sidebar(12); shot("app-controls")
                     device(0); shot("device-toggles")
                     // Capture: one screenshot into a temporary folder, so the preview shows.
                     val shotsBefore = CaptureSettings.screenshotFolder.value.takeIf { it != desktopFolder() }
@@ -164,7 +173,7 @@ class DocsScreenshotTest {
                     }
                 }
             }
-        } finally {
+        } } finally {
             manager.shutdown()
         }
     }

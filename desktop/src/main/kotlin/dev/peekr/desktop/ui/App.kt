@@ -135,7 +135,15 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
     var secondKey by remember { mutableStateOf<String?>(null) }
     var secondScreen by remember { mutableStateOf(Screen.Logs) }
     var reportFor by remember { mutableStateOf<AppTarget?>(null) }
-    var openError by remember { mutableStateOf<String?>(null) }
+    // Bug reports are saved and opened from App controls; an opened report is selected in the sidebar.
+    val reportActions = ReportActions(
+        save = { reportFor = it },
+        open = {
+            pickReportFile()?.let { file ->
+                runCatching { manager.openReport(file) }.fold({ selectedKey = it.key; null }, { it.message })
+            }
+        },
+    )
 
     val selected = targets.firstOrNull { it.key == selectedKey }
         ?: targets.firstOrNull { it.hasSdk && it.isAlive.value }
@@ -160,30 +168,21 @@ fun App(manager: DeviceManager, updater: Updater? = null) {
                 updater = updater,
                 split = split,
                 onSplit = { split = it },
-                onSaveReport = { reportFor = selected },
-                onOpenReport = {
-                    pickReportFile()?.let { file ->
-                        runCatching { manager.openReport(file) }
-                            .onSuccess { selectedKey = it.key; openError = null }
-                            .onFailure { openError = it.message }
-                    }
-                },
-                openError = openError,
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             if (!split) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    ContentPane(manager, devices, selected, screen, onScreen = { screen = it })
+                    ContentPane(manager, devices, selected, screen, reportActions, onScreen = { screen = it })
                 }
             } else {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     PaneHeader(targets, selected, { selectedKey = it.key }, screen, { screen = it })
-                    Box(Modifier.weight(1f)) { ContentPane(manager, devices, selected, screen, onScreen = { screen = it }) }
+                    Box(Modifier.weight(1f)) { ContentPane(manager, devices, selected, screen, reportActions, onScreen = { screen = it }) }
                 }
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     PaneHeader(targets, second, { secondKey = it.key }, secondScreen, { secondScreen = it }, onClose = { split = false })
-                    Box(Modifier.weight(1f)) { ContentPane(manager, devices, second, secondScreen, onScreen = { secondScreen = it }) }
+                    Box(Modifier.weight(1f)) { ContentPane(manager, devices, second, secondScreen, reportActions, onScreen = { secondScreen = it }) }
                 }
             }
         }
@@ -242,6 +241,9 @@ private fun <T> Picker(label: String, options: List<Pair<String, T>>, modifier: 
     }
 }
 
+/** Saving a bug report for an app, and opening one (returns an error message, or null). */
+class ReportActions(val save: (AppTarget) -> Unit, val open: () -> String?)
+
 /** What one pane shows: [screen] for [selected], or an empty state explaining what's missing. */
 @Composable
 private fun ContentPane(
@@ -249,6 +251,7 @@ private fun ContentPane(
     devices: List<DeviceRef>,
     selected: AppTarget?,
     screen: Screen,
+    reportActions: ReportActions,
     onScreen: (Screen) -> Unit,
 ) {
     if (selected is ReportTarget && !screen.deviceLevel) {
@@ -335,7 +338,7 @@ private fun ContentPane(
                 Screen.BackgroundWork -> BackgroundWorkScreen(remember(selected.key) { manager.backgroundWork(selected) })
                 Screen.FeatureFlags -> FlagsScreen(selected)
                 Screen.Links -> LinksScreen(remember(selected.key) { manager.appLauncher(selected) }, selected.packageName, selected.title.value)
-                Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) })
+                Screen.AppControls -> AppControlsScreen(selected, remember(selected.key) { manager.appActions(selected) }, reportActions)
                 Screen.DeviceToggles, Screen.Capture -> Unit // handled above
             }
         }
@@ -365,9 +368,6 @@ private fun Sidebar(
     updater: Updater?,
     split: Boolean,
     onSplit: (Boolean) -> Unit,
-    onSaveReport: () -> Unit,
-    onOpenReport: () -> Unit,
-    openError: String?,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.width(250.dp).fillMaxHeight().background(colors.surface)) {
@@ -421,15 +421,6 @@ private fun Sidebar(
 
         }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WithTooltip("Save this app's logs, network calls, crashes, preferences and a screenshot to one file") {
-                    SmallButton("Bug report", enabled = selected != null && selected !is ReportTarget, onClick = onSaveReport)
-                }
-                WithTooltip("Open a .peekr bug report someone sent you") {
-                    SmallButton("Open…", onClick = onOpenReport)
-                }
-            }
-            openError?.let { Text(it, fontSize = 11.sp, color = colors.error) }
             if (updater != null) UpdateControl(updater)
             Text("Peekr $APP_VERSION · $status", fontSize = 11.sp, color = colors.onSurfaceVariant)
         }
@@ -489,10 +480,10 @@ private fun NavItem(item: Screen, isSelected: Boolean, dimmed: Boolean = false, 
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
         Text(
             item.label,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             color = when {
                 isSelected -> colors.primary
                 dimmed -> PeekrPalette.muted
