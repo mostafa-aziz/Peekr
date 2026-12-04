@@ -20,6 +20,10 @@ What changed in each Peekr release. The desktop app and the libraries (`peekr`, 
 - Bug reports are saved and opened from App controls; the sidebar footer only has Check for updates.
 - Slightly smaller text in the sidebar menu.
 
+### Fixed
+- iOS Simulator screen recordings waited for the recorder to start, so short recordings on a busy
+  Simulator are no longer lost.
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

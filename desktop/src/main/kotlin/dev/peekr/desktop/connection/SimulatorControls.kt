@@ -70,10 +70,31 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) : 
     @Volatile private var recording: File? = null
     override val isRecording: Boolean get() = recorder?.isAlive == true
 
+    /** What simctl printed while recording, for error messages. */
+    private val recorderOutput = StringBuffer()
+
+    /**
+     * Starts `simctl io recordVideo` and waits (up to 15 s) until it says "Recording started": stopping
+     * before that, which a short recording on a busy Simulator can do, leaves no file at all.
+     */
     override fun startRecording() {
         val file = CaptureSettings.newRecordingFile(deviceName, LocalDateTime.now().format(FILE_TIME))
         recording = file
-        recorder = simctl.start("io", udid, "recordVideo", "--codec=h264", "--force", file.absolutePath)
+        recorderOutput.setLength(0)
+        val process = simctl.start("io", udid, "recordVideo", "--codec=h264", "--force", file.absolutePath)
+        recorder = process
+        val started = java.util.concurrent.CountDownLatch(1)
+        Thread({
+            runCatching {
+                process.inputStream.bufferedReader().forEachLine { line ->
+                    recorderOutput.append(line).append('\n')
+                    if ("started" in line.lowercase()) started.countDown()
+                }
+            }
+            started.countDown() // the process ended
+        }, "peekr-sim-recorder").apply { isDaemon = true }.start()
+        started.await(15, java.util.concurrent.TimeUnit.SECONDS)
+        check(process.isAlive) { "The Simulator didn't start recording: ${recorderOutput.toString().trim().ifEmpty { "no output" }}" }
     }
 
     /** SIGINT tells simctl to finish writing the video; killing it outright would corrupt the file. */
@@ -83,7 +104,9 @@ class SimulatorControls(private val simctl: Simctl, val simulator: Simulator) : 
         process.waitFor(15, java.util.concurrent.TimeUnit.SECONDS)
         recorder = null
         val file = requireNotNull(recording)
-        check(file.isFile && file.length() > 0) { "The recording wasn't saved" }
+        check(file.isFile && file.length() > 0) {
+            "The recording wasn't saved: ${recorderOutput.toString().trim().lines().lastOrNull()?.ifEmpty { null } ?: "simctl gave no reason"}"
+        }
         return file
     }
 
