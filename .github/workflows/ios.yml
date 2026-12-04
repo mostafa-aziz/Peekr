@@ -54,3 +54,25 @@ jobs:
           name: ios-test-results
           path: desktop/build/test-results/test/
           if-no-files-found: ignore
+
+  # The Mac install script (scripts/install-mac.sh): installs the latest release into a folder of
+  # your choice. Checks a custom folder, the "~" shorthand, and that Peekr's bundle is complete.
+  mac-install:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install into a custom folder
+        env:
+          PEEKR_NO_OPEN: "1"
+        run: |
+          bash scripts/install-mac.sh "$RUNNER_TEMP/My Apps"
+          test -x "$RUNNER_TEMP/My Apps/Peekr.app/Contents/MacOS/Peekr"
+          # Again, to the same place: replaces the copy that's there.
+          bash scripts/install-mac.sh "$RUNNER_TEMP/My Apps"
+          # The ~ shorthand, as someone would type it.
+          bash scripts/install-mac.sh "~/PeekrTest"
+          test -d "$HOME/PeekrTest/Peekr.app"
+          # A folder that can't be written to is refused with a clear message.
+          if bash scripts/install-mac.sh /System/PeekrTest 2> err.txt; then echo "should have failed"; exit 1; fi
+          cat err.txt

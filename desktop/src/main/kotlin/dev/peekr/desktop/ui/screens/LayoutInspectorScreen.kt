@@ -51,8 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.peekr.desktop.connection.AndroidLayoutInspector
+import dev.peekr.desktop.connection.A11yIssue
+import dev.peekr.desktop.connection.AccessibilityAudit
 import dev.peekr.desktop.connection.LayoutSnapshot
+import dev.peekr.desktop.connection.LayoutSource
 import dev.peekr.desktop.connection.UiNode
 import dev.peekr.desktop.ui.EmptyState
 import dev.peekr.desktop.ui.ErrorText
@@ -73,7 +75,7 @@ import org.jetbrains.skia.Image as SkiaImage
  * details of the selected element (size in px and dp, id, text, state).
  */
 @Composable
-fun LayoutInspectorScreen(inspector: AndroidLayoutInspector?, packageName: String, appTitle: String) {
+fun LayoutInspectorScreen(inspector: LayoutSource?, packageName: String, appTitle: String) {
     if (inspector == null) {
         EmptyState("Not available", "The layout inspector reads the screen over adb, which wasn't found.")
         return
@@ -88,6 +90,7 @@ fun LayoutInspectorScreen(inspector: AndroidLayoutInspector?, packageName: Strin
     var query by remember { mutableStateOf("") }
     var allBounds by remember { mutableStateOf(false) }
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    var showIssues by remember { mutableStateOf(false) }
 
     fun capture() = scope.launch {
         capturing = true
@@ -104,6 +107,7 @@ fun LayoutInspectorScreen(inspector: AndroidLayoutInspector?, packageName: Strin
     LaunchedEffect(Unit) { capture() }
 
     val snap = snapshot
+    val issues = remember(snap) { snap?.let { AccessibilityAudit.audit(it, inspector.minTargetDp) }.orEmpty() }
     val selectedNode = snap?.nodes?.firstOrNull { it.path == selected }
     val hoveredNode = snap?.nodes?.firstOrNull { it.path == hovered }
 
@@ -112,6 +116,13 @@ fun LayoutInspectorScreen(inspector: AndroidLayoutInspector?, packageName: Strin
             SearchField(query, { query = it }, "Find by text, id or class", Modifier.width(260.dp))
             WithTooltip("Outline every element on the screenshot") {
                 Pill("All bounds", selected = allBounds) { allBounds = !allBounds }
+            }
+            WithTooltip("Elements without a label, touch targets that are too small, text that may be hard to read") {
+                Pill(
+                    "Accessibility (${issues.size})",
+                    selected = showIssues,
+                    color = if (issues.isEmpty()) PeekrPalette.success else PeekrPalette.warning,
+                ) { showIssues = !showIssues }
             }
             Spacer(Modifier.weight(1f))
             snap?.let {
@@ -140,16 +151,21 @@ fun LayoutInspectorScreen(inspector: AndroidLayoutInspector?, packageName: Strin
             return@Column
         }
         Row(Modifier.fillMaxSize()) {
-            ElementTree(
-                snap.root, selected, query, collapsed,
-                onSelect = { selected = it }, onHover = { hovered = it },
-                onToggle = { path -> collapsed = if (path in collapsed) collapsed - path else collapsed + path },
-                modifier = Modifier.weight(0.34f).fillMaxHeight(),
-            )
+            if (showIssues) {
+                IssueList(issues, selected, inspector.unit, onSelect = { selected = it }, onHover = { hovered = it }, Modifier.weight(0.34f).fillMaxHeight())
+            } else {
+                ElementTree(
+                    snap.root, selected, query, collapsed,
+                    onSelect = { selected = it }, onHover = { hovered = it },
+                    onToggle = { path -> collapsed = if (path in collapsed) collapsed - path else collapsed + path },
+                    modifier = Modifier.weight(0.34f).fillMaxHeight(),
+                )
+            }
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ScreenPreview(
                 snap, image, selectedNode, hoveredNode, allBounds,
                 matches = if (query.isBlank()) emptyList() else snap.nodes.filter { it.matches(query) },
+                issues = if (showIssues) issues else emptyList(),
                 onPick = { node ->
                     selected = node?.path
                     // Make sure the picked element is visible in the tree.
@@ -158,7 +174,7 @@ fun LayoutInspectorScreen(inspector: AndroidLayoutInspector?, packageName: Strin
                 modifier = Modifier.weight(0.36f).fillMaxHeight(),
             )
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            NodeDetails(selectedNode, snap, Modifier.weight(0.30f).fillMaxHeight())
+            NodeDetails(selectedNode, snap, issues.filter { it.node == selectedNode }, inspector, Modifier.weight(0.30f).fillMaxHeight())
         }
     }
 }
@@ -283,6 +299,7 @@ private fun ScreenPreview(
     hovered: UiNode?,
     allBounds: Boolean,
     matches: List<UiNode>,
+    issues: List<A11yIssue>,
     onPick: (UiNode?) -> Unit,
     modifier: Modifier,
 ) {
@@ -326,6 +343,7 @@ private fun ScreenPreview(
                 }
                 if (allBounds) snapshot.nodes.forEach { outline(it, PeekrPalette.muted.copy(alpha = 0.7f), width = 1f) }
                 matches.forEach { outline(it, PeekrPalette.warning) }
+                issues.forEach { outline(it.node, issueColor(it.kind), width = 2f) }
                 (hovered ?: pointer)?.let { outline(it, PeekrPalette.info, fill = true) }
                 selected?.let { outline(it, PeekrPalette.success, fill = true, width = 2.5f) }
             }
@@ -335,7 +353,7 @@ private fun ScreenPreview(
 
 /** Everything known about the selected element. */
 @Composable
-private fun NodeDetails(node: UiNode?, snapshot: LayoutSnapshot, modifier: Modifier) {
+private fun NodeDetails(node: UiNode?, snapshot: LayoutSnapshot, issues: List<A11yIssue>, source: LayoutSource, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (node == null) {
@@ -345,21 +363,17 @@ private fun NodeDetails(node: UiNode?, snapshot: LayoutSnapshot, modifier: Modif
                 fontSize = 13.sp,
                 color = colors.onSurfaceVariant,
             )
-            Text(
-                "This is what Android's accessibility layer sees, so it works for Views and Compose without the SDK. " +
-                    "Compose elements show up with their text and descriptions rather than composable names.",
-                fontSize = 12.sp,
-                color = PeekrPalette.muted,
-            )
+            Text(source.explanation, fontSize = 12.sp, color = PeekrPalette.muted)
             return@Column
         }
         Text(node.shortClass, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         val b = node.bounds
         fun dp(px: Int) = "%.0f".format(snapshot.dp(px))
+        val unit = source.unit
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Detail("Size", "${b.width} × ${b.height} px  ·  ${dp(b.width)} × ${dp(b.height)} dp")
-                Detail("Position", "${b.left}, ${b.top} px  ·  ${dp(b.left)}, ${dp(b.top)} dp")
+                Detail("Size", "${b.width} × ${b.height} px  ·  ${dp(b.width)} × ${dp(b.height)} $unit")
+                Detail("Position", "${b.left}, ${b.top} px  ·  ${dp(b.left)}, ${dp(b.top)} $unit")
                 Detail("Bounds", b.toString())
                 node.resourceId?.let { Detail("Resource id", it) }
                 node.text?.let { Detail("Text", it) }
@@ -385,13 +399,7 @@ private fun NodeDetails(node: UiNode?, snapshot: LayoutSnapshot, modifier: Modif
                 }
             }
         }
-        if (node.text == null && node.contentDescription == null && "clickable" in node.states) {
-            Text(
-                "Clickable but has no text or content description, so screen readers can't announce it.",
-                fontSize = 12.sp,
-                color = PeekrPalette.warning,
-            )
-        }
+        issues.forEach { issue -> IssueCard(issue) }
     }
 }
 
@@ -400,5 +408,93 @@ private fun Detail(label: String, value: String) {
     Column {
         Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, fontSize = 13.sp, fontFamily = Mono)
+    }
+}
+
+private fun issueColor(kind: A11yIssue.Kind): Color = when (kind) {
+    A11yIssue.Kind.NO_LABEL -> PeekrPalette.danger
+    A11yIssue.Kind.SMALL_TARGET -> PeekrPalette.warning
+    A11yIssue.Kind.LOW_CONTRAST -> Color(0xFFE48BFF)
+}
+
+/** The accessibility issues on screen, grouped by kind; click one to select its element. */
+@Composable
+private fun IssueList(
+    issues: List<A11yIssue>,
+    selected: String?,
+    unit: String,
+    onSelect: (String) -> Unit,
+    onHover: (String?) -> Unit,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    if (issues.isEmpty()) {
+        Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("No issues found", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = PeekrPalette.success)
+            Text(
+                "Every tappable element has a label and is at least the minimum size, and text contrast looks fine. " +
+                    "Also try the screen with TalkBack or VoiceOver: some problems only show when you listen.",
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    LazyColumn(modifier) {
+        A11yIssue.Kind.entries.forEach { kind ->
+            val ofKind = issues.filter { it.kind == kind }
+            if (ofKind.isEmpty()) return@forEach
+            item(key = "h-$kind") {
+                Text(
+                    "${kind.title} (${ofKind.size})",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = issueColor(kind),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+                )
+            }
+            items(ofKind, key = { "$kind-${it.node.path}" }) { issue ->
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(if (issue.node.path == selected) PeekrPalette.selection else Color.Transparent)
+                        .pointerInput(issue.node.path) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    when (awaitPointerEvent().type) {
+                                        PointerEventType.Enter -> onHover(issue.node.path)
+                                        PointerEventType.Exit -> onHover(null)
+                                    }
+                                }
+                            }
+                        }
+                        .clickable { onSelect(issue.node.path) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(issue.node.shortClass, fontSize = 12.sp, fontFamily = Mono, fontWeight = FontWeight.SemiBold)
+                        issue.node.shortId?.let { Text("#$it", fontSize = 12.sp, fontFamily = Mono, color = PeekrPalette.info) }
+                    }
+                    Text(issue.detail, fontSize = 12.sp, color = colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** One issue for the selected element: what's wrong and how to fix it. */
+@Composable
+private fun IssueCard(issue: A11yIssue) {
+    val color = issueColor(issue.kind)
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.10f))
+            .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(issue.kind.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(issue.detail, fontSize = 12.sp)
+        Text(issue.kind.fix, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

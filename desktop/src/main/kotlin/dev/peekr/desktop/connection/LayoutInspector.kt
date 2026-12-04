@@ -64,14 +64,30 @@ class LayoutSnapshot(
     fun dp(px: Int): Float = px * 160f / densityDpi
 }
 
+/** Where the Layout inspector gets its snapshots from: Android (uiautomator) or the iOS Simulator. */
+interface LayoutSource {
+    suspend fun capture(): LayoutSnapshot
+    /** Smallest comfortable touch target: 48 dp on Android, 44 pt on iOS. */
+    val minTargetDp: Int
+    /** "dp" or "pt", for sizes shown to the user. */
+    val unit: String
+    /** What the tree is made of, shown before anything is selected. */
+    val explanation: String
+}
+
 /**
  * Reads what's on an Android screen with `uiautomator dump` (the front window's element tree) plus a
  * screenshot. Needs no SDK and works for Views and Compose alike. It shows what accessibility sees:
  * Compose elements appear as their semantics (text, descriptions, roles), not as composable names.
  */
-class AndroidLayoutInspector(private val adb: Adb, private val serial: String) {
+class AndroidLayoutInspector(private val adb: Adb, private val serial: String) : LayoutSource {
+    override val minTargetDp = 48
+    override val unit = "dp"
+    override val explanation =
+        "This is what Android's accessibility layer sees, so it works for Views and Compose without the SDK. " +
+            "Compose elements show up with their text and descriptions rather than composable names."
 
-    suspend fun capture(): LayoutSnapshot = coroutineScope {
+    override suspend fun capture(): LayoutSnapshot = coroutineScope {
         val screenshot = async(Dispatchers.IO) { screenshot() }
         val density = async(Dispatchers.IO) { density() }
         val root = dumpWithRetry()
