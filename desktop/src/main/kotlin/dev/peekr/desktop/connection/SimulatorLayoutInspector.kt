@@ -52,8 +52,10 @@ class SimulatorLayoutInspector(
             listOf(
                 "/usr/bin/xcrun", "lldb", "--batch", "--no-lldbinit", "-p", pid().toString(),
                 "-o", "thread select 1",
-                // No "@import UIKit" (loading it can stall the debugger): the snippet reads everything
-                // through key-value coding on plain objects, so Foundation is all it needs.
+                // Foundation only: importing UIKit can stall the debugger, so the snippet reads every UIKit
+                // property through key-value coding (debugger expressions can't catch exceptions, so it
+                // only asks objects for properties they have).
+                "-o", "expr -l objc -- @import Foundation",
                 "-o", "expr -l objc -O --timeout 60000000 --ignore-breakpoints true -- ${snippet()}",
                 "-o", "process detach",
             ),
@@ -79,7 +81,8 @@ class SimulatorLayoutInspector(
     companion object {
         /**
          * The snippet, one statement per line (joined into one line for lldb). Every UIKit property is read
-         * with valueForKey:, so it compiles without UIKit's headers; rectangles come back as NSValue
+         * with valueForKey: (by its getter's name, and only if the object has it), so it compiles without
+         * UIKit's headers; rectangles come back as NSValue
          * descriptions ("NSRect: {{x, y}, {w, h}}"). It prints a "scale" line, then one tab-separated line
          * per view or accessibility element: depth, class, frame (screen points), text, accessibility
          * label, identifier, traits (a number), whether it's an accessibility element, whether it's an
@@ -87,7 +90,7 @@ class SimulatorLayoutInspector(
          */
         internal fun snippet(accessibilityElements: Boolean = true): String = """
             NSMutableString *o = [NSMutableString stringWithString:@"PEEKR-BEGIN\n"];
-            id (^get)(id, NSString *) = ^id(id obj, NSString *key) { @try { return [obj valueForKey:key]; } @catch (NSException *e) { return nil; } };
+            id (^get)(id, NSString *) = ^id(id obj, NSString *key) { return [obj respondsToSelector:NSSelectorFromString(key)] ? [obj valueForKey:key] : nil; };
             id screen = get(NSClassFromString(@"UIScreen"), @"mainScreen");
             [o appendFormat:@"scale\t%@\t%@\n", get(screen, @"scale"), get(screen, @"bounds")];
             NSString *(^clean)(id) = ^NSString *(id s) { if (![s isKindOfClass:[NSString class]]) return @""; return [[[(NSString *)s stringByReplacingOccurrencesOfString:@"\t" withString:@" "] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]; };
@@ -96,7 +99,7 @@ class SimulatorLayoutInspector(
             __block void (^element)(id, int);
             __block void (^walk)(id, int);
             element = ^(id e, int d) { line(d, e, nil, NO); id kids = get(e, @"accessibilityElements"); if ([kids isKindOfClass:[NSArray class]] && [(NSArray *)kids count] < 300) for (id k in (NSArray *)kids) if (![k isKindOfClass:viewClass]) element(k, d + 1); };
-            walk = ^(id v, int d) { if ([get(v, @"hidden") boolValue] || [get(v, @"alpha") doubleValue] < 0.01) return; id text = nil; if ([v isKindOfClass:NSClassFromString(@"UILabel")] || [v isKindOfClass:NSClassFromString(@"UITextView")]) text = get(v, @"text"); else if ([v isKindOfClass:NSClassFromString(@"UITextField")]) { text = get(v, @"text"); if ([(NSString *)clean(text) length] == 0) text = get(v, @"placeholder"); } else if ([v isKindOfClass:NSClassFromString(@"UIButton")]) text = get(v, @"currentTitle"); BOOL control = [v isKindOfClass:NSClassFromString(@"UIControl")] && [get(v, @"enabled") boolValue]; line(d, v, text, control); id subviews = get(v, @"subviews"); if ([subviews isKindOfClass:[NSArray class]]) for (id s in (NSArray *)subviews) walk(s, d + 1); id kids = get(v, @"accessibilityElements"); if ([kids isKindOfClass:[NSArray class]] && [(NSArray *)kids count] < 300) for (id k in (NSArray *)kids) if (![k isKindOfClass:viewClass]) element(k, d + 1); };
+            walk = ^(id v, int d) { if ([get(v, @"isHidden") boolValue] || [get(v, @"alpha") doubleValue] < 0.01) return; id text = nil; if ([v isKindOfClass:NSClassFromString(@"UILabel")] || [v isKindOfClass:NSClassFromString(@"UITextView")]) text = get(v, @"text"); else if ([v isKindOfClass:NSClassFromString(@"UITextField")]) { text = get(v, @"text"); if ([(NSString *)clean(text) length] == 0) text = get(v, @"placeholder"); } else if ([v isKindOfClass:NSClassFromString(@"UIButton")]) text = get(v, @"currentTitle"); BOOL control = [v isKindOfClass:NSClassFromString(@"UIControl")] && [get(v, @"isEnabled") boolValue]; line(d, v, text, control); id subviews = get(v, @"subviews"); if ([subviews isKindOfClass:[NSArray class]]) for (id s in (NSArray *)subviews) walk(s, d + 1); id kids = get(v, @"accessibilityElements"); if ([kids isKindOfClass:[NSArray class]] && [(NSArray *)kids count] < 300) for (id k in (NSArray *)kids) if (![k isKindOfClass:viewClass]) element(k, d + 1); };
             id app = get(NSClassFromString(@"UIApplication"), @"sharedApplication");
             id scenes = get(app, @"connectedScenes");
             if ([scenes isKindOfClass:[NSSet class]]) for (id scene in (NSSet *)scenes) { id windows = get(scene, @"windows"); if ([windows isKindOfClass:[NSArray class]]) for (id w in (NSArray *)windows) walk(w, 0); }

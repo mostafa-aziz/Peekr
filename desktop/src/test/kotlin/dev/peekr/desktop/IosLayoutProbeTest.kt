@@ -17,17 +17,19 @@ class IosLayoutProbeTest {
         val pid = ProcessBuilder("pgrep", "-n", "PeekrSampleIOS").start().inputStream.bufferedReader().readText().trim()
         println("App pid: $pid")
         val app = "[NSClassFromString(@\"UIApplication\") valueForKey:@\"sharedApplication\"]"
+        val foundation = "expr -l objc -- @import Foundation"
+        val full = "expr -l objc -O --timeout 60000000 -- ${SimulatorLayoutInspector.snippet()}"
         val probes = listOf(
-            "hello" to listOf("expr -l objc -O -- @\"hello\""),
-            "app object" to listOf("expr -l objc -O -- $app"),
-            "UIKit recursiveDescription" to listOf("expr -l objc -O -- [[$app valueForKey:@\"keyWindow\"] valueForKey:@\"recursiveDescription\"]"),
-            "views only" to listOf("expr -l objc -O --timeout 30000000 -- ${SimulatorLayoutInspector.snippet(accessibilityElements = false)}"),
-            "full, current thread" to listOf("expr -l objc -O --timeout 30000000 --try-all-threads false -- ${SimulatorLayoutInspector.snippet()}"),
-            "full, all threads after 2 s" to listOf("expr -l objc -O --timeout 2000000 --try-all-threads true -- ${SimulatorLayoutInspector.snippet()}"),
+            "import Foundation" to listOf(foundation),
+            "views only" to listOf(foundation, "expr -l objc -O --timeout 60000000 -- ${SimulatorLayoutInspector.snippet(accessibilityElements = false)}"),
+            "full" to listOf(foundation, full),
+            "full, symbols on demand" to listOf("settings set symbols.load-on-demand true", foundation, full),
         )
         for ((name, commands) in probes) {
-            val args = mutableListOf("/usr/bin/script", "-q", "/dev/null", "/usr/bin/xcrun", "lldb", "--batch", "--no-lldbinit", "-p", pid, "-o", "thread select 1")
-            commands.forEach { args += listOf("-o", it) }
+            val args = mutableListOf("/usr/bin/script", "-q", "/dev/null", "/usr/bin/xcrun", "lldb", "--batch", "--no-lldbinit")
+            commands.filter { it.startsWith("settings") }.forEach { args += listOf("-O", it) }
+            args += listOf("-p", pid, "-o", "thread select 1")
+            commands.filterNot { it.startsWith("settings") }.forEach { args += listOf("-o", it) }
             args += listOf("-o", "process detach")
             val start = System.currentTimeMillis()
             val out = File.createTempFile("probe", ".txt")
