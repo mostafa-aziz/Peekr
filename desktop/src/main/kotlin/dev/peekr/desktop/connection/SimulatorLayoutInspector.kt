@@ -52,8 +52,9 @@ class SimulatorLayoutInspector(
             listOf(
                 "/usr/bin/xcrun", "lldb", "--batch", "--no-lldbinit", "-p", pid().toString(),
                 "-o", "thread select 1",
-                "-o", "expr -l objc -- @import UIKit",
-                "-o", "expr -l objc -O -- $SNIPPET",
+                // No "@import UIKit" (loading it can stall the debugger): the snippet reads everything
+                // through key-value coding on plain objects, so Foundation is all it needs.
+                "-o", "expr -l objc -O --timeout 60000000 --ignore-breakpoints true -- $SNIPPET",
                 "-o", "process detach",
             ),
             timeoutSeconds = 120,
@@ -77,34 +78,52 @@ class SimulatorLayoutInspector(
 
     companion object {
         /**
-         * The snippet, one statement per line (joined into one line for lldb). It prints "scale" and then
-         * one tab-separated line per view or element: depth, class, x, y, width, height (in points,
-         * screen coordinates), text, accessibility label, identifier, comma-separated traits.
+         * The snippet, one statement per line (joined into one line for lldb). Every UIKit property is read
+         * with valueForKey:, so it compiles without UIKit's headers; rectangles come back as NSValue
+         * descriptions ("NSRect: {{x, y}, {w, h}}"). It prints a "scale" line, then one tab-separated line
+         * per view or accessibility element: depth, class, frame (screen points), text, accessibility
+         * label, identifier, traits (a number), whether it's an accessibility element, whether it's an
+         * enabled UIControl.
          */
         private val SNIPPET = """
             NSMutableString *o = [NSMutableString stringWithString:@"PEEKR-BEGIN\n"];
-            UIScreen *screen = UIScreen.mainScreen;
-            [o appendFormat:@"scale\t%f\t%f\t%f\n", screen.scale, screen.bounds.size.width, screen.bounds.size.height];
-            NSString *(^clean)(id) = ^NSString *(id s) { if (![s isKindOfClass:NSString.class]) return @""; return [[[(NSString *)s stringByReplacingOccurrencesOfString:@"\t" withString:@" "] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]; };
-            NSString *(^traits)(id, BOOL) = ^NSString *(id e, BOOL control) { NSMutableArray *t = [NSMutableArray array]; UIAccessibilityTraits tr = [e accessibilityTraits]; if (control || (tr & UIAccessibilityTraitButton)) [t addObject:@"button"]; if (tr & UIAccessibilityTraitLink) [t addObject:@"link"]; if (tr & UIAccessibilityTraitSelected) [t addObject:@"selected"]; if (tr & UIAccessibilityTraitNotEnabled) [t addObject:@"notEnabled"]; if (tr & UIAccessibilityTraitAdjustable) [t addObject:@"adjustable"]; if (tr & UIAccessibilityTraitHeader) [t addObject:@"header"]; if ([e isAccessibilityElement]) [t addObject:@"element"]; return [t componentsJoinedByString:@","]; };
-            void (^line)(int, NSString *, CGRect, NSString *, NSString *, NSString *, NSString *) = ^(int d, NSString *cls, CGRect r, NSString *text, NSString *label, NSString *ident, NSString *flags) { [o appendFormat:@"%d\t%@\t%.1f\t%.1f\t%.1f\t%.1f\t%@\t%@\t%@\t%@\n", d, cls, r.origin.x, r.origin.y, r.size.width, r.size.height, clean(text), clean(label), clean(ident), flags]; };
-            NSString *(^identOf)(id) = ^NSString *(id e) { return [e respondsToSelector:@selector(accessibilityIdentifier)] ? [e accessibilityIdentifier] : @""; };
+            id (^get)(id, NSString *) = ^id(id obj, NSString *key) { @try { return [obj valueForKey:key]; } @catch (NSException *e) { return nil; } };
+            id screen = get(NSClassFromString(@"UIScreen"), @"mainScreen");
+            [o appendFormat:@"scale\t%@\t%@\n", get(screen, @"scale"), get(screen, @"bounds")];
+            NSString *(^clean)(id) = ^NSString *(id s) { if (![s isKindOfClass:[NSString class]]) return @""; return [[[(NSString *)s stringByReplacingOccurrencesOfString:@"\t" withString:@" "] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]; };
+            void (^line)(int, id, id, BOOL) = ^(int d, id e, id text, BOOL control) { [o appendFormat:@"%d\t%@\t%@\t%@\t%@\t%@\t%@\t%@\t%@\n", d, NSStringFromClass([e class]), get(e, @"accessibilityFrame"), clean(text), clean(get(e, @"accessibilityLabel")), clean(get(e, @"accessibilityIdentifier")), get(e, @"accessibilityTraits"), get(e, @"isAccessibilityElement"), control ? @"1" : @"0"]; };
+            Class viewClass = NSClassFromString(@"UIView");
             __block void (^element)(id, int);
-            __block void (^walk)(UIView *, int);
-            element = ^(id e, int d) { line(d, NSStringFromClass([e class]), [e accessibilityFrame], @"", [e accessibilityLabel], identOf(e), traits(e, NO)); NSArray *kids = [e respondsToSelector:@selector(accessibilityElements)] ? [e accessibilityElements] : nil; if (kids.count > 0 && kids.count < 300) for (id k in kids) if (![k isKindOfClass:UIView.class]) element(k, d + 1); };
-            walk = ^(UIView *v, int d) { if (v.hidden || v.alpha < 0.01 || v.window == nil) return; CGRect r = [v convertRect:v.bounds toCoordinateSpace:v.window.screen.coordinateSpace]; NSString *text = @""; if ([v isKindOfClass:UILabel.class]) text = ((UILabel *)v).text; else if ([v isKindOfClass:UITextField.class]) text = ((UITextField *)v).text.length ? ((UITextField *)v).text : ((UITextField *)v).placeholder; else if ([v isKindOfClass:UITextView.class]) text = ((UITextView *)v).text; else if ([v isKindOfClass:UIButton.class]) text = [(UIButton *)v currentTitle]; BOOL control = [v isKindOfClass:UIControl.class] && ((UIControl *)v).enabled; line(d, NSStringFromClass(v.class), r, text, v.accessibilityLabel, v.accessibilityIdentifier, traits(v, control)); for (UIView *s in v.subviews) walk(s, d + 1); NSArray *kids = v.accessibilityElements; if (kids.count > 0 && kids.count < 300) for (id k in kids) if (![k isKindOfClass:UIView.class]) element(k, d + 1); };
-            for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) if ([scene isKindOfClass:UIWindowScene.class]) for (UIWindow *w in ((UIWindowScene *)scene).windows) walk(w, 0);
+            __block void (^walk)(id, int);
+            element = ^(id e, int d) { line(d, e, nil, NO); id kids = get(e, @"accessibilityElements"); if ([kids isKindOfClass:[NSArray class]] && [(NSArray *)kids count] < 300) for (id k in (NSArray *)kids) if (![k isKindOfClass:viewClass]) element(k, d + 1); };
+            walk = ^(id v, int d) { if ([get(v, @"hidden") boolValue] || [get(v, @"alpha") doubleValue] < 0.01) return; id text = nil; if ([v isKindOfClass:NSClassFromString(@"UILabel")] || [v isKindOfClass:NSClassFromString(@"UITextView")]) text = get(v, @"text"); else if ([v isKindOfClass:NSClassFromString(@"UITextField")]) { text = get(v, @"text"); if ([(NSString *)clean(text) length] == 0) text = get(v, @"placeholder"); } else if ([v isKindOfClass:NSClassFromString(@"UIButton")]) text = get(v, @"currentTitle"); BOOL control = [v isKindOfClass:NSClassFromString(@"UIControl")] && [get(v, @"enabled") boolValue]; line(d, v, text, control); id subviews = get(v, @"subviews"); if ([subviews isKindOfClass:[NSArray class]]) for (id s in (NSArray *)subviews) walk(s, d + 1); id kids = get(v, @"accessibilityElements"); if ([kids isKindOfClass:[NSArray class]] && [(NSArray *)kids count] < 300) for (id k in (NSArray *)kids) if (![k isKindOfClass:viewClass]) element(k, d + 1); };
+            id app = get(NSClassFromString(@"UIApplication"), @"sharedApplication");
+            id scenes = get(app, @"connectedScenes");
+            if ([scenes isKindOfClass:[NSSet class]]) for (id scene in (NSSet *)scenes) { id windows = get(scene, @"windows"); if ([windows isKindOfClass:[NSArray class]]) for (id w in (NSArray *)windows) walk(w, 0); }
             [o appendString:@"PEEKR-END"];
             o;
         """.trimIndent().lines().joinToString(" ") { it.trim() }
+
+        private val RECT = Regex("""\{\{(-?[\d.e+-]+), (-?[\d.e+-]+)}, \{(-?[\d.e+-]+), (-?[\d.e+-]+)}}""")
+
+        /** (x, y, width, height) from an NSValue description like "NSRect: {{16, 120}, {361, 44}}". */
+        internal fun rect(text: String): List<Double>? =
+            RECT.find(text)?.groupValues?.drop(1)?.map { it.toDoubleOrNull() ?: 0.0 }
+
+        // UIAccessibilityTraits bits.
+        private const val BUTTON = 1L
+        private const val LINK = 1L shl 1
+        private const val SELECTED = 1L shl 3
+        private const val NOT_ENABLED = 1L shl 8
+        private const val ADJUSTABLE = 1L shl 12
+        private const val HEADER = 1L shl 16
 
         /** Builds the element tree from the snippet's lines; coordinates become screenshot pixels. */
         fun parse(body: String): Pair<UiNode, Double> {
             val rows = body.lines().filter { it.isNotBlank() }
             val header = rows.firstOrNull { it.startsWith("scale\t") }?.split('\t')
             val scale = header?.getOrNull(1)?.toDoubleOrNull() ?: 2.0
-            val screenW = header?.getOrNull(2)?.toDoubleOrNull() ?: 0.0
-            val screenH = header?.getOrNull(3)?.toDoubleOrNull() ?: 0.0
+            val screenRect = header?.getOrNull(2)?.let(::rect)
 
             class Draft(val depth: Int, val fields: List<String>, val children: MutableList<Draft> = mutableListOf())
             val roots = mutableListOf<Draft>()
@@ -113,41 +132,43 @@ class SimulatorLayoutInspector(
                 if (row.startsWith("scale\t")) continue
                 val f = row.split('\t')
                 val depth = f.getOrNull(0)?.toIntOrNull() ?: continue
-                if (f.size < 10) continue
+                if (f.size < 9) continue
                 val d = Draft(depth, f)
                 while (stack.isNotEmpty() && stack.last().depth >= depth) stack.removeLast()
                 if (stack.isEmpty()) roots += d else stack.last().children += d
                 stack.addLast(d)
             }
 
-            fun px(v: String) = ((v.toDoubleOrNull() ?: 0.0) * scale).toInt()
+            fun px(v: Double) = (v * scale).toInt()
             fun build(d: Draft, path: String): UiNode {
                 val f = d.fields
-                val x = px(f[2]); val y = px(f[3]); val w = px(f[4]); val h = px(f[5])
-                val flags = f[9].split(',').filter { it.isNotEmpty() }.toSet()
+                val (x, y, w, h) = rect(f[2]) ?: listOf(0.0, 0.0, 0.0, 0.0)
+                val traits = f[6].toLongOrNull() ?: 0L
+                val isElement = f[7] == "1"
+                val control = f[8] == "1"
                 val states = buildList {
-                    if ("notEnabled" in flags) add("disabled")
-                    if ("button" in flags || "link" in flags) add("clickable")
-                    if ("adjustable" in flags) add("adjustable")
-                    if ("element" in flags) add("focusable")
-                    if ("selected" in flags) add("selected")
-                    if ("header" in flags) add("header")
+                    if (traits and NOT_ENABLED != 0L) add("disabled")
+                    if (control || traits and (BUTTON or LINK) != 0L) add("clickable")
+                    if (traits and ADJUSTABLE != 0L) add("adjustable")
+                    if (isElement) add("focusable")
+                    if (traits and SELECTED != 0L) add("selected")
+                    if (traits and HEADER != 0L) add("header")
                 }
                 return UiNode(
                     path = path,
                     className = f[1],
-                    resourceId = f[8].ifEmpty { null },
-                    text = f[6].ifEmpty { null },
-                    contentDescription = f[7].ifEmpty { null },
+                    resourceId = f[5].ifEmpty { null },
+                    text = f[3].ifEmpty { null },
+                    contentDescription = f[4].ifEmpty { null },
                     hint = null,
                     packageName = null,
-                    bounds = PxRect(x, y, x + w, y + h),
+                    bounds = PxRect(px(x), px(y), px(x + w), px(y + h)),
                     states = states,
                     children = d.children.mapIndexed { i, c -> build(c, "$path.$i") },
                 )
             }
             val tops = roots.mapIndexed { i, r -> build(r, "$i") }
-            val screen = PxRect(0, 0, (screenW * scale).toInt(), (screenH * scale).toInt())
+            val screen = screenRect?.let { (x, y, w, h) -> PxRect(px(x), px(y), px(x + w), px(y + h)) } ?: PxRect(0, 0, 0, 0)
             val root = tops.singleOrNull() ?: UiNode("root", "Screen", null, null, null, null, null, screen, emptyList(), tops)
             return root to scale
         }
