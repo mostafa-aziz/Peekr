@@ -122,7 +122,7 @@ On a Mac with Xcode, Peekr finds every booted iOS Simulator and lists the apps i
 | Performance | ✅ memory and CPU (frame timing needs Instruments) |
 | Bug reports | ✅ logs, crashes, preferences, device info and a screenshot |
 | Background work | ❌ BGTaskScheduler can't be read from outside the app |
-| Layout inspector | ✅ through the debugger, like Xcode's View Debugger: UIKit views and the accessibility elements of SwiftUI, sizes in points, plus the accessibility check (44 pt targets). The app pauses for about a second per capture |
+| Layout inspector | ❌ coming soon (Xcode's View Debugger meanwhile) |
 | Files | ✅ the app's data folder (Documents, Library, tmp) |
 | Links & screens | ✅ deep links, with the app's URL schemes suggested; iOS has no separately launchable screens |
 | Screen reader | ❌ VoiceOver isn't available in the Simulator; Peekr points to Accessibility Inspector |
@@ -187,8 +187,8 @@ Add the SDK for network inspection, mocks, database writes and live preference e
 
 ```kotlin
 dependencies {
-    debugImplementation("io.github.mostafa-aziz:peekr:0.8.0")
-    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.8.0")
+    debugImplementation("io.github.mostafa-aziz:peekr:0.9.0")
+    releaseImplementation("io.github.mostafa-aziz:peekr-noop:0.9.0")
 }
 ```
 

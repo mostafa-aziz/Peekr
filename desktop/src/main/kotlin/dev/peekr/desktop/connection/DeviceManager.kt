@@ -215,7 +215,8 @@ class DeviceManager(private val scope: CoroutineScope) : ReportDeviceInfo {
     /** The layout inspector for an Android app, or null for iOS, reports or without adb. */
     fun layoutInspector(target: AppTarget): LayoutSource? = when (target) {
         is ReportTarget -> null
-        is SimulatorAppSession -> simctl?.let { SimulatorLayoutInspector(it, target.serial, target.packageName, target.executable) }
+        // iOS (SimulatorLayoutInspector) isn't switched on yet: it's still being finished.
+        is SimulatorAppSession -> null
         else -> adb?.let { AndroidLayoutInspector(it, target.serial) }
     }
 

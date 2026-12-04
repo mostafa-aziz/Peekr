@@ -3,13 +3,11 @@
 What changed in each Peekr release. The desktop app and the libraries (`peekr`, `peekr-noop`,
 `peekr-protocol`) share one version number. Each release's notes on GitHub come from this file.
 
-## [Unreleased]
+## [0.9.0] - 2026-12-04
 
 ### Added
 - **Accessibility check** in the Layout inspector: tappable elements without a label, touch targets
-  under 48 dp (44 pt on iOS) and text with too little contrast, each with how to fix it.
-- **Layout inspector for iOS Simulator apps**, through the debugger like Xcode's View Debugger:
-  UIKit views and SwiftUI's accessibility elements, with sizes in points.
+  under 48 dp and text with too little contrast, each with how to fix it.
 - **Files**: browse an app's private data folder, preview text and images, and open, download,
   upload or delete files. Android and iOS Simulator.
 - **Links & screens**: open deep links (the app's own schemes are suggested) and save them; on

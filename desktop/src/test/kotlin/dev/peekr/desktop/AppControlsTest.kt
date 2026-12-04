@@ -78,7 +78,10 @@ class AppControlsTest {
         val local = assertNotNull(adb.forward(serial, PeekrProtocol.DEFAULT_PORT))
         val conn = AppConnection("t", serial, PeekrProtocol.DEFAULT_PORT, local, OkHttpClient.Builder().readTimeout(0, TimeUnit.MILLISECONDS).build(), scope)
         assertTrue(conn.connectAndAwaitHello(5_000))
-        adb.shell(serial, "input tap 540 351") // "GET request"
+        // Find the button by its text (its position depends on the app's font size), then tap its middle.
+        val get = dev.peekr.desktop.connection.AndroidLayoutInspector(adb, serial).capture().nodes
+            .first { it.text.equals("GET request", ignoreCase = true) }.bounds
+        adb.shell(serial, "input tap ${(get.left + get.right) / 2} ${(get.top + get.bottom) / 2}")
         waitFor("captured call") { conn.network.value.any { it.request.url.endsWith("/todos/1") && it.response != null } }
         val original = conn.network.value.last { it.request.url.endsWith("/todos/1") }
         println("cURL:\n${toCurl(original.request)}")
