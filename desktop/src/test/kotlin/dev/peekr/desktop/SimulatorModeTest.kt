@@ -149,6 +149,26 @@ class SimulatorModeTest {
             println("Performance: $sample")
             assertTrue(sample.memoryMb!! > 1)
 
+            // Layout inspector (through the debugger), accessibility check, links and files.
+            actions.restart()
+            waitFor("app running before inspecting", 30_000) { bundle in simctl.runningBundleIds(sim.udid) }
+            delay(3_000)
+            val layout = dev.peekr.desktop.connection.SimulatorLayoutInspector(simctl, sim.udid, bundle, app.executable).capture()
+            println("iOS layout: ${layout.nodes.size} nodes, scale ${layout.densityDpi / 160.0}, screenshot ${layout.screenshotPng?.size} B")
+            layout.nodes.filter { it.text != null || it.contentDescription != null }.take(25)
+                .forEach { println("  ${it.shortClass} text=${it.text} label=${it.contentDescription} ${it.bounds} ${it.states}") }
+            assertTrue(layout.nodes.size > 5, "the view tree")
+            assertTrue(layout.nodes.any { (it.text ?: it.contentDescription).orEmpty().contains("Write logs") }, "SwiftUI's \"Write logs\" button")
+            val issues = dev.peekr.desktop.connection.AccessibilityAudit.audit(layout, minTargetDp = 44)
+            println("iOS accessibility: ${issues.size} issues: ${issues.take(5).map { it.kind.name + " " + it.node.shortClass }}")
+            val launcher = dev.peekr.desktop.connection.SimulatorAppLauncher(simctl, sim.udid, bundle)
+            assertEquals(listOf("peekrsample://"), launcher.declaredLinks())
+            launcher.openLink("peekrsample://hello", onlyThisApp = true)
+            val files = dev.peekr.desktop.connection.SimulatorAppFiles(session::dataDir)
+            println("iOS files: ${files.list("").map { it.name }}")
+            assertTrue(files.list("").any { it.name == "Library" && it.isDirectory })
+            println("iOS layout inspector, links and files: OK")
+
             // Per-app language (relaunches the app) and a test push.
             actions.setAppLanguage("fr")
             assertEquals("fr", actions.appLanguage())

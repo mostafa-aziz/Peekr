@@ -110,7 +110,7 @@ enum class Screen(
     Files("Files", Icons.Outlined.Folder),
     Crashes("Crashes", Icons.Outlined.BugReport, inReports = true),
     Performance("Performance", Icons.Outlined.Speed),
-    LayoutInspector("Layout inspector", Icons.Outlined.AccountTree, androidOnly = true),
+    LayoutInspector("Layout inspector", Icons.Outlined.AccountTree),
     BackgroundWork("Background work", Icons.Outlined.Schedule, androidOnly = true),
     FeatureFlags("Feature flags", Icons.Outlined.Flag),
     Links("Links & screens", Icons.Outlined.Link),
@@ -301,13 +301,8 @@ private fun ContentPane(
         )
 
         screen.androidOnly && selected is SimulatorAppSession -> EmptyState(
-            "${screen.label} isn't available for iOS yet",
-            if (screen == Screen.LayoutInspector) {
-                "Layout inspection for Simulator apps is coming. Until then, Xcode's View Debugger " +
-                    "(Debug → View Debugging → Capture View Hierarchy) shows the same."
-            } else {
-                "iOS background tasks (BGTaskScheduler) can't be listed or triggered from outside the app."
-            },
+            "${screen.label} is Android-only",
+            "iOS background tasks (BGTaskScheduler) can't be listed or triggered from outside the app.",
         )
 
         screen.sdkOnly && selected is SimulatorAppSession -> EmptyState(
