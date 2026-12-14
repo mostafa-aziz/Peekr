@@ -7,12 +7,12 @@
 sdk-kotlin = "2.2.10"
 sdk-compat-agp = "9.1.0"
 agp = "9.5.3"
-kotlin = "2.4.21"
-ksp = "2.3.14"
-compose-multiplatform = "1.12.2"
+kotlin = "2.5.0"
+ksp = "2.3.15"
+compose-multiplatform = "1.13.0"
 kotlinx-serialization = "1.13.0"
 kotlinx-coroutines = "1.11.0"
-okhttp = "4.12.0"
+okhttp = "4.12.1"
 java-websocket = "1.6.0"
 androidx-startup = "1.2.0"
 room = "2.8.5"
@@ -32,7 +32,7 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 conveyor-control = { module = "dev.hydraulic.conveyor:conveyor-control", version = "1.1" }
-sqlite-jdbc ={ module = "org.xerial:sqlite-jdbc", version = "3.54.1.0" }
+sqlite-jdbc ={ module = "org.xerial:sqlite-jdbc", version = "3.55.0.0" }
 # Last published version of the Material icon set; it's plain ImageVector code, so it works with newer Compose.
 compose-material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version = "1.7.3" }
 
